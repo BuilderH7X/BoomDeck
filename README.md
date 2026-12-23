@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="BOOMDECK v1.0 Screenshot" width="900" />
+  <img src="assets/screenshot.png" alt="BOOMDECK v1.2 Screenshot" width="900" />
 </p>
 
 ---

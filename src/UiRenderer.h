@@ -26,6 +26,7 @@ private:
     ImFont* m_fontMain = nullptr;
     ImFont* m_fontBold = nullptr;
     ImFont* m_fontTitle = nullptr;
+    ImFont* m_fontBig = nullptr;
     ImFont* m_fontSmall = nullptr;
     ImFont* m_fontMono = nullptr;
 
@@ -34,16 +35,16 @@ private:
 
     void applyImGuiColors(const ThemePalette& p);
 
-    void renderTopBar(AppState& s, float width);
-    void renderSidebar(AppState& s, HWND hwnd, float width, float height);
-    void renderMainStage(AppState& s, HWND hwnd, float width, float height);
-    void renderFxTab(AppState& s, float width, float height);
-    void renderStatsTab(AppState& s, float width, float height);
-    void renderSettingsTab(AppState& s, float width, float height);
-    void renderBottomDock(AppState& s, float width);
+    void renderLeftRail(AppState& s, HWND hwnd, float width, float height);
+    void renderHeader(AppState& s, float width);
+    void renderSoundboardView(AppState& s, HWND hwnd, float width, float height);
+    void renderFxView(AppState& s, float width, float height);
+    void renderStatsView(AppState& s, float width, float height);
+    void renderSettingsView(AppState& s, float width, float height);
+    void renderBottomBar(AppState& s, float width);
 
-    void renderSpectrumHero(AppState& s, float width);
-    void renderWaveformSeekBar(AppState& s, float width);
+    void renderHeroVisualizer(AppState& s, float width);
+    void renderWaveformBar(AppState& s, float width);
     void renderSoundGrid(AppState& s, HWND hwnd, float availH);
     void renderSoundList(AppState& s, HWND hwnd, float availH);
 
@@ -53,9 +54,13 @@ private:
     void renderToasts(AppState& s, float width, float height);
     void renderDragOverlay(AppState& s, float width, float height);
 
-    bool drawGlowButton(const char* id, const char* label, const ImVec2& size,
-                        const Color4& accent, bool active = false, float pulse = 0.f);
-    void drawMiniMeter(float level, float boostDb, bool clip, const Color4& lowCol, const Color4& highCol, float width, float height);
+    // Sleek minimal custom widgets
+    bool drawNavItem(const char* id, const char* label, const Color4& accent, bool active, bool dot = false);
+    bool drawPillButton(const char* id, const char* label, const ImVec2& size,
+                        const Color4& accent, bool active = false, float pulse = 0.f, bool subtle = false);
+    void drawThinSlider(const char* id, float* val, float vmin, float vmax,
+                        const Color4& accent, float width, float height = 22.f);
+    void drawThinMeter(float level, const Color4& colA, const Color4& colB, float width, float height = 3.f);
 
     char m_playlistNameBuf[64]{};
     char m_soundTitleBuf[128]{};
