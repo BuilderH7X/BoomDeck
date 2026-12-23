@@ -1,0 +1,35 @@
+# Build outputs
+build/
+out/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+build.ninja
+.ninja_*
+
+# Visual Studio / IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+
+# Runtime user data & generated audio
+boomdeck_data.json
+sounds/
+*.log
+
+# External proprietary driver installer (users download directly from vb-audio.com)
+tools/
+*.zip
+*.exe
+*.sys
+*.cat
+*.inf
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store
