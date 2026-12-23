@@ -196,6 +196,7 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
+    ImGui_ImplWin32_EnableDpiAwareness();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     // Get exe directory for portable data & starter sounds
@@ -213,7 +214,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     int winH = 840;
     int scrW = GetSystemMetrics(SM_CXSCREEN);
     int scrH = GetSystemMetrics(SM_CYSCREEN);
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"BOOMDECK v1.2 — VFX Bass-Boosted Soundpad",
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"BOOMDECK v1.2.1 — VFX Bass-Boosted Soundpad",
                               WS_OVERLAPPEDWINDOW,
                               (scrW - winW) / 2, (scrH - winH) / 2, winW, winH,
                               nullptr, nullptr, hInstance, nullptr);

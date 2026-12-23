@@ -28,28 +28,43 @@ static inline ImVec4 V4(const Color4& c, float alphaMult = 1.0f) {
     return ImVec4(c.r, c.g, c.b, std::clamp(c.a * alphaMult, 0.f, 1.f));
 }
 
+static inline ImVec2 Snap(float x, float y) {
+    return ImVec2(std::floor(x + 0.5f), std::floor(y + 0.5f));
+}
+
 void UiRenderer::setupStyleAndFonts() {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
 
-    auto loadIfExists = [&](const char* path, float size) -> ImFont* {
-        if (fs::exists(path)) return io.Fonts->AddFontFromFileTTF(path, size);
+    ImFontConfig cfg;
+    cfg.OversampleH = 4;
+    cfg.OversampleV = 2;
+    cfg.PixelSnapH = true;
+    cfg.RasterizerDensity = 1.0f;
+    cfg.RasterizerMultiply = 1.04f; // subtly crisper bright glyphs on dark glass
+
+    // Add exact integer sizes so fonts NEVER get resampled or pixelated!
+    auto loadIfExists = [&](const char* path, float sizePx) -> ImFont* {
+        if (fs::exists(path)) return io.Fonts->AddFontFromFileTTF(path, std::floor(sizePx), &cfg);
         return nullptr;
     };
 
-    m_fontMain  = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf", 15.5f);
-    m_fontBold  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 15.5f);
+    m_fontMain  = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  16.0f);
+    m_fontBold  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 15.0f);
+    m_fontCard  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 16.0f);
     m_fontTitle = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 22.0f);
     m_fontBig   = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 28.0f);
-    m_fontSmall = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf", 13.0f);
-    m_fontMono  = loadIfExists("C:\\Windows\\Fonts\\consolab.ttf", 12.5f);
+    m_fontSmall = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  13.0f);
+    m_fontMono  = loadIfExists("C:\\Windows\\Fonts\\consolab.ttf", 13.0f);
 
     if (!m_fontMain)  m_fontMain  = io.Fonts->AddFontDefault();
     if (!m_fontBold)  m_fontBold  = m_fontMain;
-    if (!m_fontTitle) m_fontTitle = m_fontMain;
+    if (!m_fontCard)  m_fontCard  = m_fontBold;
+    if (!m_fontTitle) m_fontTitle = m_fontBold;
     if (!m_fontBig)   m_fontBig   = m_fontTitle;
     if (!m_fontSmall) m_fontSmall = m_fontMain;
     if (!m_fontMono)  m_fontMono  = m_fontMain;
+    io.FontDefault = m_fontMain;
 
     ImGuiStyle& st = ImGui::GetStyle();
     st.WindowPadding = ImVec2(14, 14);
@@ -116,10 +131,11 @@ bool UiRenderer::drawNavItem(const char* id, const char* label, const Color4& ac
     }
 
     ImFont* font = active ? m_fontBold : m_fontMain;
-    ImVec2 tsz = font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0.f, label);
-    dl->AddText(font, font->LegacySize,
-                ImVec2(p0.x + 16.f, p0.y + (sz.y - tsz.y) * 0.5f),
-                active ? IM_COL32(255, 255, 255, 255) : (hov ? IM_COL32(238, 242, 255, 235) : IM_COL32(175, 185, 210, 215)),
+    float fsz = font->LegacySize;
+    ImVec2 tsz = font->CalcTextSizeA(fsz, FLT_MAX, 0.f, label);
+    dl->AddText(font, fsz,
+                Snap(p0.x + 16.f, p0.y + (sz.y - tsz.y) * 0.5f),
+                active ? IM_COL32(255, 255, 255, 255) : (hov ? IM_COL32(238, 242, 255, 235) : IM_COL32(182, 192, 218, 225)),
                 label);
 
     if (dot) {
@@ -158,12 +174,12 @@ bool UiRenderer::drawPillButton(const char* id, const char* label, const ImVec2&
         dl->AddRect(p0, p1, IM_COL32(255, 255, 255, 42), round, 0, 1.0f);
     }
 
-    ImFont* font = active ? m_fontBold : m_fontMain;
-    float fsz = font->LegacySize * 0.90f;
+    ImFont* font = active ? m_fontBold : m_fontSmall;
+    float fsz = font->LegacySize;
     ImVec2 tsz = font->CalcTextSizeA(fsz, FLT_MAX, 0.f, label);
     ImVec4 clip(p0.x + 6.f, p0.y, p1.x - 6.f, p1.y);
-    dl->AddText(font, fsz, ImVec2(p0.x + (actual.x - tsz.x) * 0.5f, p0.y + (actual.y - tsz.y) * 0.5f),
-                (active || hov) ? IM_COL32(255, 255, 255, 250) : IM_COL32(205, 212, 232, 220),
+    dl->AddText(font, fsz, Snap(p0.x + (actual.x - tsz.x) * 0.5f, p0.y + (actual.y - tsz.y) * 0.5f),
+                (active || hov) ? IM_COL32(255, 255, 255, 255) : IM_COL32(215, 222, 240, 230),
                 label, nullptr, 0.f, &clip);
 
     ImGui::PopID();
@@ -308,9 +324,9 @@ void UiRenderer::renderLeftRail(AppState& s, HWND hwnd, float width, float heigh
     dl->AddCircleFilled(orb, bassR * 1.45f, U32(pal.primary, 0.16f + s.meters.bassEnergy * 0.22f), 24);
     dl->AddCircleFilled(orb, bassR * 0.85f, U32(pal.primary, 0.96f), 24);
     dl->AddCircle(orb, bassR * 1.08f, U32(pal.accent, 0.72f), 24, 1.6f);
-    dl->AddText(m_fontTitle, 21.f, ImVec2(lp.x + 40.f, lp.y + 7.f), U32(pal.textMain), "BOOM");
-    float bw = m_fontTitle->CalcTextSizeA(21.f, FLT_MAX, 0.f, "BOOM").x;
-    dl->AddText(m_fontTitle, 21.f, ImVec2(lp.x + 40.f + bw, lp.y + 7.f), U32(pal.primary), "DECK");
+    dl->AddText(m_fontTitle, m_fontTitle->LegacySize, Snap(lp.x + 40.f, lp.y + 7.f), U32(pal.textMain), "BOOM");
+    float bw = m_fontTitle->CalcTextSizeA(m_fontTitle->LegacySize, FLT_MAX, 0.f, "BOOM").x;
+    dl->AddText(m_fontTitle, m_fontTitle->LegacySize, Snap(lp.x + 40.f + bw, lp.y + 7.f), U32(pal.primary), "DECK");
 
     ImGui::Dummy(ImVec2(0, 12));
 
@@ -368,13 +384,14 @@ void UiRenderer::renderLeftRail(AppState& s, HWND hwnd, float width, float heigh
 
         char cnt[16];
         snprintf(cnt, sizeof(cnt), "%zu", pl.sounds.size());
-        ImVec2 csz = m_fontSmall->CalcTextSizeA(12.f, FLT_MAX, 0.f, cnt);
+        ImFont* plFont = sel ? m_fontBold : m_fontMain;
+        ImVec2 csz = m_fontSmall->CalcTextSizeA(m_fontSmall->LegacySize, FLT_MAX, 0.f, cnt);
         ImVec4 clip(rp.x + 10.f, rp.y, rp.x + rsz.x - csz.x - 16.f, rp.y + rsz.y);
-        dl->AddText(sel ? m_fontBold : m_fontMain, 14.5f, ImVec2(rp.x + 12.f, rp.y + 6.f),
-                    sel ? IM_COL32(255, 255, 255, 250) : IM_COL32(190, 198, 222, 220),
+        dl->AddText(plFont, plFont->LegacySize, Snap(rp.x + 12.f, rp.y + 7.f),
+                    sel ? IM_COL32(255, 255, 255, 255) : IM_COL32(202, 210, 232, 230),
                     pl.name.c_str(), nullptr, 0.f, &clip);
-        dl->AddText(m_fontSmall, 12.f, ImVec2(rp.x + rsz.x - csz.x - 10.f, rp.y + 7.f),
-                    sel ? U32(pal.primary) : IM_COL32(140, 150, 178, 180), cnt);
+        dl->AddText(m_fontSmall, m_fontSmall->LegacySize, Snap(rp.x + rsz.x - csz.x - 10.f, rp.y + 8.f),
+                    sel ? U32(pal.primary) : IM_COL32(150, 160, 188, 195), cnt);
         if (clk) {
             s.setActivePlaylistIndex(i);
             m_activeTab = AppTab::Soundboard;
@@ -574,17 +591,17 @@ void UiRenderer::renderHeroVisualizer(AppState& s, float width) {
     // Track title + optional active preset chip
     float tx = p0.x + 114.f;
     std::string title = s.playback.activeTitle.empty() ? "Ready — click any sound or press F1–F8" : s.playback.activeTitle;
-    dl->AddText(m_fontBold, 17.5f, ImVec2(tx, p0.y + 12.f), U32(pal.textMain), title.c_str());
+    dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(tx, p0.y + 12.f), U32(pal.textMain), title.c_str());
 
     FxSettings fx = s.audio.getFxSettings();
     if (fx.preset != FxPresetId::Clean || !s.activeCustomPresetId.empty()) {
         std::string pName = s.getActivePresetDisplayName();
-        ImVec2 psz = m_fontSmall->CalcTextSizeA(11.5f, FLT_MAX, 0.f, pName.c_str());
+        ImVec2 psz = m_fontSmall->CalcTextSizeA(m_fontSmall->LegacySize, FLT_MAX, 0.f, pName.c_str());
         Color4 pc = (s.getMemeIntensity() > 0.5f) ? Color4{1.f, 0.36f, 0.08f, 1.f} : pal.accent;
-        ImVec2 b0(p1.x - psz.x - 28.f, p0.y + 12.f);
-        ImVec2 b1(p1.x - 14.f, p0.y + 32.f);
+        ImVec2 b0 = Snap(p1.x - psz.x - 28.f, p0.y + 12.f);
+        ImVec2 b1 = Snap(p1.x - 14.f, p0.y + 34.f);
         dl->AddRectFilled(b0, b1, U32(pc, 0.24f), 10.f);
-        dl->AddText(m_fontSmall, 11.5f, ImVec2(b0.x + 7.f, b0.y + 3.f), IM_COL32(255, 255, 255, 240), pName.c_str());
+        dl->AddText(m_fontSmall, m_fontSmall->LegacySize, Snap(b0.x + 7.f, b0.y + 4.f), IM_COL32(255, 255, 255, 245), pName.c_str());
     }
 
     // Fluid 56-bar spectrum
@@ -663,9 +680,9 @@ void UiRenderer::renderWaveformBar(AppState& s, float width) {
 
     std::string curT = FormatDurationPrecise(m_isDraggingSeek ? m_dragSeekFrac * dur : pos);
     std::string totT = FormatDuration(dur);
-    dl->AddText(m_fontMono, 12.f, ImVec2(p0.x + 2, midY - 6.f), IM_COL32(235, 240, 255, 210), curT.c_str());
-    ImVec2 tsz = m_fontMono->CalcTextSizeA(12.f, FLT_MAX, 0.f, totT.c_str());
-    dl->AddText(m_fontMono, 12.f, ImVec2(p1.x - tsz.x - 2, midY - 6.f), U32(pal.textDim, 0.9f), totT.c_str());
+    dl->AddText(m_fontMono, m_fontMono->LegacySize, Snap(p0.x + 2, midY - 6.f), IM_COL32(240, 245, 255, 225), curT.c_str());
+    ImVec2 tsz = m_fontMono->CalcTextSizeA(m_fontMono->LegacySize, FLT_MAX, 0.f, totT.c_str());
+    dl->AddText(m_fontMono, m_fontMono->LegacySize, Snap(p1.x - tsz.x - 2, midY - 6.f), U32(pal.textDim, 0.95f), totT.c_str());
 }
 
 static std::vector<int> FilterSounds(const Playlist& pl, const char* query) {
@@ -789,9 +806,9 @@ void UiRenderer::renderSoundGrid(AppState& s, HWND hwnd, float availH) {
         }
 
         ImVec4 clip(c0.x + 24, c0.y + 10, c1.x - 14, c1.y - 32);
-        dl->AddText(m_fontBold, 15.5f, ImVec2(c0.x + 26, c0.y + 15), IM_COL32(0, 0, 0, 175),
+        dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(c0.x + 26, c0.y + 15), IM_COL32(0, 0, 0, 175),
                     item.title.c_str(), nullptr, cardW - 40.f, &clip);
-        dl->AddText(m_fontBold, 15.5f, ImVec2(c0.x + 25, c0.y + 14), IM_COL32(252, 253, 255, 255),
+        dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(c0.x + 25, c0.y + 14), IM_COL32(252, 253, 255, 255),
                     item.title.c_str(), nullptr, cardW - 40.f, &clip);
 
         // Minimal footer: hotkey + duration + play count
@@ -799,18 +816,18 @@ void UiRenderer::renderSoundGrid(AppState& s, HWND hwnd, float availH) {
         float mx = c0.x + 14.f;
         if (item.hotkeyVk > 0) {
             const char* hk = VkToShortName(item.hotkeyVk);
-            ImVec2 hsz = m_fontSmall->CalcTextSizeA(11.f, FLT_MAX, 0.f, hk);
-            dl->AddRectFilled(ImVec2(mx, metaY - 2), ImVec2(mx + hsz.x + 10, metaY + 15), U32(tagCol, 0.34f), 6.f);
-            dl->AddText(m_fontSmall, 11.f, ImVec2(mx + 5, metaY - 1), IM_COL32(255, 255, 255, 240), hk);
+            ImVec2 hsz = m_fontSmall->CalcTextSizeA(m_fontSmall->LegacySize, FLT_MAX, 0.f, hk);
+            dl->AddRectFilled(Snap(mx, metaY - 2), Snap(mx + hsz.x + 10, metaY + 16), U32(tagCol, 0.34f), 6.f);
+            dl->AddText(m_fontSmall, m_fontSmall->LegacySize, Snap(mx + 5, metaY - 1), IM_COL32(255, 255, 255, 245), hk);
             mx += hsz.x + 16.f;
         }
-        dl->AddText(m_fontMono, 11.5f, ImVec2(mx, metaY), IM_COL32(215, 222, 240, 200), FormatDuration(item.durationSec).c_str());
+        dl->AddText(m_fontMono, m_fontMono->LegacySize, Snap(mx, metaY), IM_COL32(222, 230, 248, 215), FormatDuration(item.durationSec).c_str());
 
         if (item.playCount > 0) {
             char pc[24];
             snprintf(pc, sizeof(pc), "%u", item.playCount);
-            ImVec2 pcsz = m_fontSmall->CalcTextSizeA(11.5f, FLT_MAX, 0.f, pc);
-            dl->AddText(m_fontSmall, 11.5f, ImVec2(c1.x - pcsz.x - 14, metaY), U32(tagCol, 0.92f), pc);
+            ImVec2 pcsz = m_fontSmall->CalcTextSizeA(m_fontSmall->LegacySize, FLT_MAX, 0.f, pc);
+            dl->AddText(m_fontSmall, m_fontSmall->LegacySize, Snap(c1.x - pcsz.x - 14, metaY), U32(tagCol, 0.95f), pc);
         }
 
         if (clicked) s.playSoundItem(item, p0.x + cardW * 0.5f, p0.y + cardH * 0.5f);
@@ -1367,7 +1384,7 @@ void UiRenderer::renderSettingsView(AppState& s, float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 12));
     ImGui::BeginChild("##SAbout", ImVec2(0, 60.f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
     ImGui::PushFont(m_fontSmall);
-    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.2.0");
+    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.2.1");
     ImGui::SameLine();
     ImGui::TextDisabled("  ·  Space = Play/Pause   ·   Esc = Stop   ·   Left/Right = Seek   ·   Right-click pad = Image / Hotkey / Edit");
     ImGui::TextDisabled("Audio: WAV, MP3, FLAC, OGG, M4A, AAC, WMA, MP4, OPUS, WEBM   ·   Images: PNG, JPG, BMP, GIF, TGA");
@@ -1405,8 +1422,7 @@ void UiRenderer::renderBottomBar(AppState& s, float width) {
         float oldSpk = spkPct;
         ImGui::PushFont(m_fontSmall);
         ImGui::TextDisabled("YOU");
-        ImGui::SameLine(cw1 - 36.f);
-        ImGui::TextColored(s.audio.isSpeakerMuted() ? V4(pal.textDim) : V4(pal.primary), "%.0f%%", spkPct);
+        { char vb[16]; snprintf(vb, sizeof(vb), "%.0f%%", spkPct); ImGui::SameLine(cw1 - ImGui::CalcTextSize(vb).x); ImGui::TextColored(s.audio.isSpeakerMuted() ? V4(pal.textDim) : V4(pal.primary), "%s", vb); }
         ImGui::PopFont();
         drawThinSlider("bSpk", &spkPct, 0.f, 200.f, pal.primary, cw1, 18.f);
         if (std::fabs(spkPct - oldSpk) > 0.1f) { s.audio.setSpeakerVolume(spkPct / 100.f); s.dirtySave = true; s.saveCooldown = 0.4f; }
@@ -1419,8 +1435,7 @@ void UiRenderer::renderBottomBar(AppState& s, float width) {
         float oldMic = micPct;
         ImGui::PushFont(m_fontSmall);
         ImGui::TextDisabled("MIC");
-        ImGui::SameLine(cw2 - 36.f);
-        ImGui::TextColored(s.audio.isMicSendMuted() ? V4(pal.textDim) : V4(pal.accent), "%.0f%%", micPct);
+        { char vb[16]; snprintf(vb, sizeof(vb), "%.0f%%", micPct); ImGui::SameLine(cw2 - ImGui::CalcTextSize(vb).x); ImGui::TextColored(s.audio.isMicSendMuted() ? V4(pal.textDim) : V4(pal.accent), "%s", vb); }
         ImGui::PopFont();
         drawThinSlider("bMic", &micPct, 0.f, 200.f, pal.accent, cw2, 18.f);
         if (std::fabs(micPct - oldMic) > 0.1f) { s.audio.setMicSendVolume(micPct / 100.f); s.dirtySave = true; s.saveCooldown = 0.4f; }
@@ -1436,8 +1451,7 @@ void UiRenderer::renderBottomBar(AppState& s, float width) {
                     : (boostDb >= 14.f) ? Color4{1.f, 0.80f, 0.12f, 1.f} : pal.primary;
         ImGui::PushFont(m_fontSmall);
         ImGui::TextDisabled("BOOST");
-        ImGui::SameLine(cw3 - 46.f);
-        ImGui::TextColored(V4(bCol), "+%.0f dB", boostDb);
+        { char vb[24]; snprintf(vb, sizeof(vb), "+%.0f dB", boostDb); ImGui::SameLine(cw3 - ImGui::CalcTextSize(vb).x); ImGui::TextColored(V4(bCol), "%s", vb); }
         ImGui::PopFont();
         drawThinSlider("bBst", &boostDb, 0.f, 48.f, bCol, cw3, 18.f);
         if (std::fabs(boostDb - oldB) > 0.05f) { s.audio.setMicBoostDb(boostDb); s.dirtySave = true; s.saveCooldown = 0.35f; }
@@ -1634,14 +1648,14 @@ void UiRenderer::renderToasts(AppState& s, float width, float height) {
     for (int i = static_cast<int>(toasts.size()) - 1; i >= 0; --i) {
         const auto& t = toasts[i];
         float alpha = std::clamp(t.life / 0.45f, 0.f, 1.f);
-        ImVec2 tsz = m_fontBold->CalcTextSizeA(13.5f, maxToastW - 28.f, 0.f, t.text.c_str());
+        ImVec2 tsz = m_fontBold->CalcTextSizeA(m_fontBold->LegacySize, maxToastW - 28.f, 0.f, t.text.c_str());
         float bw = std::min(maxToastW, tsz.x + 28.f);
         float bh = tsz.y + 16.f;
-        ImVec2 b0(width - bw - 18.f, y - bh);
-        ImVec2 b1(width - 18.f, y);
+        ImVec2 b0 = Snap(width - bw - 18.f, y - bh);
+        ImVec2 b1 = Snap(width - 18.f, y);
         dl->AddRectFilled(b0, b1, IM_COL32(12, 14, 26, static_cast<int>(alpha * 238)), 10.f);
         dl->AddRectFilled(b0, ImVec2(b0.x + 3.f, b1.y), U32(t.color, alpha), 10.f);
-        dl->AddText(m_fontBold, 13.5f, ImVec2(b0.x + 14.f, b0.y + 8.f),
+        dl->AddText(m_fontBold, m_fontBold->LegacySize, Snap(b0.x + 14.f, b0.y + 8.f),
                     IM_COL32(255, 255, 255, static_cast<int>(alpha * 255)), t.text.c_str(), nullptr, maxToastW - 28.f);
         y -= (bh + 8.f);
     }
@@ -1654,8 +1668,8 @@ void UiRenderer::renderDragOverlay(AppState& s, float width, float height) {
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(width, height), U32(pal.primary, 0.12f));
     dl->AddRect(ImVec2(14, 14), ImVec2(width - 14, height - 14), U32(pal.primary, 0.9f), 18.f, 0, 4.f);
     const char* msg = "DROP AUDIO OR IMAGE FILES";
-    ImVec2 sz = m_fontBig->CalcTextSizeA(26.f, FLT_MAX, 0.f, msg);
-    dl->AddText(m_fontBig, 26.f, ImVec2((width - sz.x) * 0.5f, (height - sz.y) * 0.5f),
+    ImVec2 sz = m_fontBig->CalcTextSizeA(m_fontBig->LegacySize, FLT_MAX, 0.f, msg);
+    dl->AddText(m_fontBig, m_fontBig->LegacySize, Snap((width - sz.x) * 0.5f, (height - sz.y) * 0.5f),
                 IM_COL32(255, 255, 255, 255), msg);
 }
 
