@@ -165,6 +165,31 @@ void AppState::save() {
             {"speed", fx.speed},
             {"clipMode", static_cast<int>(fx.clipMode)}
         };
+        j["activeCustomPresetId"] = activeCustomPresetId;
+
+        // Custom saved presets
+        json cpArr = json::array();
+        for (const auto& cp : customPresets) {
+            cpArr.push_back({
+                {"id", cp.id},
+                {"name", cp.name},
+                {"micBoostDb", cp.micBoostDb},
+                {"fx", {
+                    {"subBassDb", cp.fx.subBassDb},
+                    {"bassDb", cp.fx.bassDb},
+                    {"midDb", cp.fx.midDb},
+                    {"trebleDb", cp.fx.trebleDb},
+                    {"subHarmonic", cp.fx.subHarmonic},
+                    {"drive", cp.fx.drive},
+                    {"bitcrush", cp.fx.bitcrush},
+                    {"reverb", cp.fx.reverb},
+                    {"bandpass", cp.fx.bandpass},
+                    {"speed", cp.fx.speed},
+                    {"clipMode", static_cast<int>(cp.fx.clipMode)}
+                }}
+            });
+        }
+        j["customPresets"] = cpArr;
 
         // Playlists
         json pls = json::array();
@@ -274,6 +299,34 @@ void AppState::load() {
             fx.speed = fj.value("speed", 1.0f);
             fx.clipMode = static_cast<BoostClipMode>(fj.value("clipMode", 1));
             audio.setFxSettings(fx);
+        }
+
+        activeCustomPresetId = j.value("activeCustomPresetId", "");
+        customPresets.clear();
+        if (j.contains("customPresets") && j["customPresets"].is_array()) {
+            for (const auto& cpj : j["customPresets"]) {
+                CustomFxPreset cp;
+                cp.id = cpj.value("id", nextId("cp"));
+                cp.name = cpj.value("name", "Custom Preset");
+                cp.micBoostDb = cpj.value("micBoostDb", 0.0f);
+                if (cpj.contains("fx")) {
+                    const auto& fj = cpj["fx"];
+                    cp.fx.preset = FxPresetId::Custom;
+                    cp.fx.enabled = true;
+                    cp.fx.subBassDb = fj.value("subBassDb", 0.0f);
+                    cp.fx.bassDb = fj.value("bassDb", 0.0f);
+                    cp.fx.midDb = fj.value("midDb", 0.0f);
+                    cp.fx.trebleDb = fj.value("trebleDb", 0.0f);
+                    cp.fx.subHarmonic = fj.value("subHarmonic", 0.0f);
+                    cp.fx.drive = fj.value("drive", 0.0f);
+                    cp.fx.bitcrush = fj.value("bitcrush", 0.0f);
+                    cp.fx.reverb = fj.value("reverb", 0.0f);
+                    cp.fx.bandpass = fj.value("bandpass", false);
+                    cp.fx.speed = fj.value("speed", 1.0f);
+                    cp.fx.clipMode = static_cast<BoostClipMode>(fj.value("clipMode", 1));
+                }
+                customPresets.push_back(std::move(cp));
+            }
         }
 
         m_playlists.clear();
@@ -765,6 +818,7 @@ FxSettings AppState::GetPresetSettings(FxPresetId id) {
 }
 
 void AppState::applyPreset(FxPresetId id, bool triggerVfx) {
+    activeCustomPresetId.clear();
     FxSettings fx = GetPresetSettings(id);
     audio.setFxSettings(fx);
 
@@ -807,6 +861,92 @@ void AppState::applyPreset(FxPresetId id, bool triggerVfx) {
     }
 
     dirtySave = true; saveCooldown = 0.6f;
+}
+
+void AppState::saveCustomPreset(const std::string& rawName) {
+    // Trim whitespace
+    std::string name = rawName;
+    while (!name.empty() && std::isspace((unsigned char)name.front())) name.erase(name.begin());
+    while (!name.empty() && std::isspace((unsigned char)name.back())) name.pop_back();
+    if (name.empty()) {
+        addToast("Enter a preset name first!", GetThemePalette(theme).danger, 2.2f);
+        return;
+    }
+
+    FxSettings curFx = audio.getFxSettings();
+    curFx.preset = FxPresetId::Custom;
+    curFx.enabled = true;
+    float curBoost = audio.getMicBoostDb();
+
+    // Update existing preset if same name (case-insensitive)
+    std::string lowerNew = name;
+    std::transform(lowerNew.begin(), lowerNew.end(), lowerNew.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    for (auto& cp : customPresets) {
+        std::string lowerEx = cp.name;
+        std::transform(lowerEx.begin(), lowerEx.end(), lowerEx.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+        if (lowerEx == lowerNew) {
+            cp.name = name;
+            cp.fx = curFx;
+            cp.micBoostDb = curBoost;
+            activeCustomPresetId = cp.id;
+            audio.setFxSettings(curFx);
+            dirtySave = true; saveCooldown = 0.2f;
+            addToast("Updated preset: " + name, GetThemePalette(theme).primary, 2.4f);
+            return;
+        }
+    }
+
+    CustomFxPreset cp;
+    cp.id = nextId("cp");
+    cp.name = name;
+    cp.fx = curFx;
+    cp.micBoostDb = curBoost;
+    activeCustomPresetId = cp.id;
+    customPresets.push_back(std::move(cp));
+    audio.setFxSettings(curFx);
+    dirtySave = true; saveCooldown = 0.2f;
+    addToast("Saved custom preset: " + name, GetThemePalette(theme).primary, 2.6f);
+}
+
+void AppState::applyCustomPreset(const std::string& id, bool triggerVfx) {
+    for (const auto& cp : customPresets) {
+        if (cp.id == id) {
+            FxSettings fx = cp.fx;
+            fx.preset = FxPresetId::Custom;
+            fx.enabled = true;
+            audio.setFxSettings(fx);
+            audio.setMicBoostDb(cp.micBoostDb);
+            activeCustomPresetId = cp.id;
+            if (cp.micBoostDb >= 28.f || fx.subBassDb >= 18.f) {
+                if (triggerVfx) vfx.spawnMemeFlash(0.65f);
+            }
+            dirtySave = true; saveCooldown = 0.3f;
+            addToast("Loaded preset: " + cp.name + " (+" + std::to_string((int)std::round(cp.micBoostDb)) + " dB)",
+                     GetThemePalette(theme).accent, 2.4f);
+            return;
+        }
+    }
+}
+
+void AppState::deleteCustomPreset(const std::string& id) {
+    auto it = std::find_if(customPresets.begin(), customPresets.end(),
+                           [&](const CustomFxPreset& cp) { return cp.id == id; });
+    if (it != customPresets.end()) {
+        std::string nm = it->name;
+        if (activeCustomPresetId == id) activeCustomPresetId.clear();
+        customPresets.erase(it);
+        dirtySave = true; saveCooldown = 0.2f;
+        addToast("Deleted preset: " + nm, GetThemePalette(theme).textDim, 2.0f);
+    }
+}
+
+std::string AppState::getActivePresetDisplayName() const {
+    if (!activeCustomPresetId.empty()) {
+        for (const auto& cp : customPresets) {
+            if (cp.id == activeCustomPresetId) return cp.name;
+        }
+    }
+    return GetPresetName(audio.getFxSettings().preset);
 }
 
 void AppState::addToast(const std::string& text, const Color4& color, float duration) {

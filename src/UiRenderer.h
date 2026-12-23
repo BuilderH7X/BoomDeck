@@ -59,6 +59,7 @@ private:
 
     char m_playlistNameBuf[64]{};
     char m_soundTitleBuf[128]{};
+    char m_customPresetNameBuf[64]{};
     bool m_isDraggingSeek = false;
     float m_dragSeekFrac = 0.f;
 };

@@ -392,7 +392,7 @@ void UiRenderer::renderMainStage(AppState& s, HWND hwnd, float width, float heig
     renderWaveformSeekBar(s, innerW);
 
     if (ImGui::BeginTable("##TransRow", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoBordersInBody)) {
-        ImGui::TableSetupColumn("Controls", ImGuiTableColumnFlags_WidthFixed, 342.f);
+        ImGui::TableSetupColumn("Controls", ImGuiTableColumnFlags_WidthFixed, 424.f);
         ImGui::TableSetupColumn("Search", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableNextRow(0, 36.f);
 
@@ -416,10 +416,24 @@ void UiRenderer::renderMainStage(AppState& s, HWND hwnd, float width, float heig
         const char* repLbl = (s.repeatMode == RepeatMode::Off) ? "Loop: Off"
                            : (s.repeatMode == RepeatMode::RepeatOne) ? "Loop: 1"
                            : "Loop: All";
-        if (drawGlowButton("rep", repLbl, ImVec2(88, 34), pal.accent, s.repeatMode != RepeatMode::Off)) {
+        if (drawGlowButton("rep", repLbl, ImVec2(84, 34), pal.accent, s.repeatMode != RepeatMode::Off)) {
             s.repeatMode = static_cast<RepeatMode>((static_cast<int>(s.repeatMode) + 1) % 3);
             s.audio.setLoopActiveVoice(s.repeatMode == RepeatMode::RepeatOne);
             s.dirtySave = true; s.saveCooldown = 0.5f;
+        }
+        ImGui::SameLine(0, 6);
+        if (drawGlowButton("ovlp", s.overlapMode ? "Overlap" : "Single", ImVec2(76, 34),
+                           s.overlapMode ? pal.secondary : pal.primary, !s.overlapMode)) {
+            s.overlapMode = !s.overlapMode;
+            s.addToast(s.overlapMode ? "Overlap ON — sounds stack together"
+                                     : "Single Mode ON — new sound stops previous",
+                       pal.primary, 2.2f);
+            s.dirtySave = true; s.saveCooldown = 0.25f;
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(s.overlapMode
+                              ? "Click for Single mode (stop previous sound when playing a new one)"
+                              : "Single mode active: playing a new sound stops the previous one");
         }
 
         ImGui::TableNextColumn();
@@ -481,8 +495,9 @@ void UiRenderer::renderSpectrumHero(AppState& s, float width) {
     dl->AddText(m_fontBold, 19.f, ImVec2(tx, p0.y + 12.f), U32(pal.textMain), title.c_str());
 
     FxSettings fx = s.audio.getFxSettings();
-    if (fx.preset != FxPresetId::Clean) {
-        const char* pName = AppState::GetPresetName(fx.preset);
+    if (fx.preset != FxPresetId::Clean || !s.activeCustomPresetId.empty()) {
+        std::string pNameStr = s.getActivePresetDisplayName();
+        const char* pName = pNameStr.c_str();
         ImVec2 psz = m_fontSmall->CalcTextSizeA(12.f, FLT_MAX, 0.f, pName);
         Color4 pc = (s.getMemeIntensity() > 0.5f) ? Color4{1.f, 0.36f, 0.08f, 1.f} : pal.accent;
         ImVec2 b0(p1.x - psz.x - 28.f, p0.y + 12.f);
@@ -910,13 +925,57 @@ void UiRenderer::renderFxTab(AppState& s, float width, float height) {
 
         if (ch) {
             fx.preset = FxPresetId::Custom;
+            s.activeCustomPresetId.clear();
             s.audio.setFxSettings(fx);
             s.dirtySave = true; s.saveCooldown = 0.5f;
         }
 
         ImGui::Spacing();
-        if (drawGlowButton("resetEq", "Reset All FX to Clean", ImVec2(-1, 36), pal.textDim, false)) {
+        if (drawGlowButton("resetEq", "Reset All FX to Clean", ImVec2(-1, 34), pal.textDim, false)) {
             s.applyPreset(FxPresetId::Clean, false);
+        }
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        // Save & Load Custom Presets
+        ImGui::PushFont(m_fontBold);
+        ImGui::TextColored(V4(pal.accent), "Saved Custom Presets");
+        ImGui::PopFont();
+        float availRight = ImGui::GetContentRegionAvail().x;
+        ImGui::SetNextItemWidth(std::max(120.f, availRight - 118.f));
+        bool enterSave = ImGui::InputTextWithHint("##cpName", "Name your preset...",
+                                                  m_customPresetNameBuf, sizeof(m_customPresetNameBuf),
+                                                  ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine(0, 8);
+        if (drawGlowButton("saveCp", "Save Preset", ImVec2(108, 30), pal.primary, true) || enterSave) {
+            s.saveCustomPreset(m_customPresetNameBuf);
+            m_customPresetNameBuf[0] = '\0';
+        }
+
+        if (s.customPresets.empty()) {
+            ImGui::TextDisabled("Tweak EQ / DSP / Mic Boost above, type a name, and hit Save Preset.");
+        } else {
+            ImGui::Spacing();
+            std::string toDelete;
+            for (const auto& cp : s.customPresets) {
+                ImGui::PushID(cp.id.c_str());
+                bool isActive = (s.activeCustomPresetId == cp.id);
+                char btnLbl[128];
+                snprintf(btnLbl, sizeof(btnLbl), "%s  (+%.0f dB)", cp.name.c_str(), cp.micBoostDb);
+                float rowW = ImGui::GetContentRegionAvail().x;
+                if (drawGlowButton("loadCp", btnLbl, ImVec2(std::max(120.f, rowW - 38.f), 30.f),
+                                   isActive ? pal.accent : pal.secondary, isActive)) {
+                    s.applyCustomPreset(cp.id, true);
+                }
+                ImGui::SameLine(0, 6);
+                if (drawGlowButton("delCp", "X", ImVec2(30.f, 30.f), pal.danger, false)) {
+                    toDelete = cp.id;
+                }
+                ImGui::PopID();
+            }
+            if (!toDelete.empty()) s.deleteCustomPreset(toDelete);
         }
         ImGui::EndChild();
 
@@ -1181,8 +1240,10 @@ void UiRenderer::renderSettingsTab(AppState& s, float width, float height) {
         ImGui::TextColored(V4(pal.secondary), "General & Playback");
         ImGui::PopFont();
         ImGui::Spacing();
-        if (ImGui::Checkbox("Multi-Pad Overlap (play sounds on top of each other)", &s.overlapMode)) {
-            s.dirtySave = true; s.saveCooldown = 0.25f;
+        bool stopPrev = !s.overlapMode;
+        if (ImGui::Checkbox("Stop previous sound when playing a new one", &stopPrev)) {
+            s.overlapMode = !stopPrev;
+            s.dirtySave = true; s.saveCooldown = 0.2f;
         }
         if (ImGui::Checkbox("Auto-Boost Mic on Meme Presets", &s.autoBoostOnMemePreset)) {
             s.dirtySave = true; s.saveCooldown = 0.25f;
@@ -1258,7 +1319,7 @@ void UiRenderer::renderSettingsTab(AppState& s, float width, float height) {
     ImGui::Spacing();
     ImGui::BeginChild("##CardAbout", ImVec2(0, 82.f), true);
     ImGui::PushFont(m_fontBold);
-    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.0.0");
+    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.1.0");
     ImGui::PopFont();
     ImGui::SameLine();
     ImGui::TextDisabled("  ·  C++20  ·  Direct3D 11  ·  Dear ImGui  ·  miniaudio WASAPI  ·  Media Foundation");

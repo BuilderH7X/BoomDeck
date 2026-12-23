@@ -116,6 +116,13 @@ struct FxSettings {
     BoostClipMode clipMode = BoostClipMode::Saturate;
 };
 
+struct CustomFxPreset {
+    std::string id;
+    std::string name;
+    FxSettings fx;
+    float micBoostDb = 0.0f;
+};
+
 struct AudioDeviceInfo {
     std::string id;        // stable UTF-8 string representation of ma_device_id
     std::string name;

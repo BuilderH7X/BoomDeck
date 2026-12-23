@@ -30,7 +30,8 @@
   - Toggle **`Voice FX`** to apply the active preset, EQ, and boost directly to your **real microphone voice** in real time.
   - Built-in **Noise Gate** (`-65` to `-18 dB`), **zero-DC drive**, **24 Hz DC blocker**, gated sub-harmonic rumble, and **`Hear Myself` (Sidetone)** preview.
 - **Organized Tabbed UI (`Soundboard` | `FX` | `Stats` | `Settings`)**
-  - **Soundboard:** Multiple playlists, drag-and-drop import, waveform seek bar, Loop (`Off / 1 / All`), Shuffle, Search, Grid/List view, multi-pad overlap, and global hotkeys (`F1–F12` or custom keys).
+  - **Soundboard:** Multiple playlists, drag-and-drop import, waveform seek bar, Loop (`Off / 1 / All`), Shuffle, Search, Grid/List view, **Overlap / Single** mode (*stop previous sound when playing a new one*), and global hotkeys (`F1–F12` or custom keys).
+  - **Saved Custom Presets:** Save your own EQ, DSP, clipping mode, and Mic Boost (`0 → +48 dB`) combinations by name in the **`FX`** tab, reload in 1 click, update by saving the same name, or delete anytime.
   - **Custom Cover Images on Cards:** Attach `PNG`, `JPG`, `BMP`, `GIF`, or `TGA` artwork via right-click → **Set Cover Image...** or drag-and-drop (auto center-cropped with readable gradient scrim).
   - **Broad Format Support:** `WAV`, `MP3`, `FLAC`, `OGG` via `miniaudio` + **`M4A`, `AAC`, `WMA`, `MP4`, `MOV`, `OPUS`, `WEBM`** via Windows Media Foundation (full Unicode filename support).
   - **Starter Meme Sound Pack:** Synthesizes 8 playable WAV sounds (`F1–F8`: Vine Boom, MLG Airhorn, 808 Bass Drop, Bruhh Wobble, Laser Zap, Arcade Coin, Dramatic Hit, Neon Bass Beat) on first launch if `sounds/` is empty.

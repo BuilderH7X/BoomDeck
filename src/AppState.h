@@ -49,8 +49,15 @@ public:
 
     // Presets
     void applyPreset(FxPresetId id, bool triggerVfx = true);
+    void saveCustomPreset(const std::string& name);
+    void applyCustomPreset(const std::string& id, bool triggerVfx = true);
+    void deleteCustomPreset(const std::string& id);
+    std::string getActivePresetDisplayName() const;
     static FxSettings GetPresetSettings(FxPresetId id);
     static const char* GetPresetName(FxPresetId id);
+
+    std::vector<CustomFxPreset> customPresets;
+    std::string activeCustomPresetId;
 
     // Native file/folder dialogs
     void openAddFilesDialog(HWND hwnd);
