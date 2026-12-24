@@ -38,8 +38,8 @@ void UiRenderer::setupStyleAndFonts() {
     io.IniFilename = nullptr;
 
     ImFontConfig cfg;
-    cfg.OversampleH = 4;
-    cfg.OversampleV = 2;
+    cfg.OversampleH = 2;
+    cfg.OversampleV = 1;
     cfg.PixelSnapH = true;
     cfg.RasterizerDensity = 1.0f;
     cfg.RasterizerMultiply = 1.04f; // subtly crisper bright glyphs on dark glass
@@ -67,8 +67,7 @@ void UiRenderer::setupStyleAndFonts() {
     };
 
     m_fontMain  = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  16.0f, true);
-    m_fontBold  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 15.0f, true);
-    m_fontCard  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 16.0f, true);
+    m_fontBold  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 16.0f, true);
     m_fontTitle = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 22.0f, true);
     m_fontBig   = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 28.0f, false);
     m_fontSmall = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  13.0f, true);
@@ -76,7 +75,6 @@ void UiRenderer::setupStyleAndFonts() {
 
     if (!m_fontMain)  m_fontMain  = io.Fonts->AddFontDefault();
     if (!m_fontBold)  m_fontBold  = m_fontMain;
-    if (!m_fontCard)  m_fontCard  = m_fontBold;
     if (!m_fontTitle) m_fontTitle = m_fontBold;
     if (!m_fontBig)   m_fontBig   = m_fontTitle;
     if (!m_fontSmall) m_fontSmall = m_fontMain;
@@ -506,6 +504,21 @@ void UiRenderer::renderHeader(AppState& s, float width) {
             ImGui::TextDisabled("%s", sub.c_str());
             ImGui::PopFont();
         }
+        if (s.updateAvailable && !s.updateDismissed) {
+            std::string tag = s.updater.latestTag();
+            std::string uLbl = "Update " + tag;
+            float uW = std::max(88.f, m_fontSmall->CalcTextSizeA(m_fontSmall->LegacySize, FLT_MAX, 0.f, uLbl.c_str()).x + 22.f);
+            float pulse = 0.45f + 0.35f * std::sin(s.vfx.getTime() * 4.5f);
+            ImGui::SameLine(0, 12);
+            ImGui::SetCursorPosY(std::max(0.f, ImGui::GetCursorPosY() - 3.f));
+            if (drawPillButton("updHdr", uLbl.c_str(), ImVec2(uW, 24.f), pal.primary, true, pulse)) {
+                s.openUrl(s.updater.htmlUrl());
+            }
+            ImGui::SameLine(0, 3);
+            if (drawPillButton("updDis", "x", ImVec2(22.f, 24.f), pal.textDim, false, 0.f, true)) {
+                s.updateDismissed = true;
+            }
+        }
 
         ImGui::TableNextColumn();
         RouteMode rm = s.audio.getRouteMode();
@@ -550,20 +563,15 @@ void UiRenderer::renderSoundboardView(AppState& s, HWND hwnd, float width, float
 
     // Whisper-clean transport + search row
     if (ImGui::BeginTable("##TrTbl", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoBordersInBody)) {
-        ImGui::TableSetupColumn("Tr", ImGuiTableColumnFlags_WidthFixed, 396.f);
+        ImGui::TableSetupColumn("Tr", ImGuiTableColumnFlags_WidthFixed, 344.f);
         ImGui::TableSetupColumn("Sr", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableNextRow(0, 32.f);
 
         ImGui::TableNextColumn();
-        if (drawPillButton("shuf", "Shuf", ImVec2(50, 30), pal.secondary, s.shuffle, 0.f, true)) {
-            s.shuffle = !s.shuffle;
-            s.dirtySave = true; s.saveCooldown = 0.3f;
-        }
-        ImGui::SameLine(0, 5);
         if (drawPillButton("prev", "<<", ImVec2(38, 30), pal.primary, false, 0.f, true)) s.playPrev();
         ImGui::SameLine(0, 5);
         bool playing = s.playback.isPlaying && !s.playback.isPaused;
-        if (drawPillButton("play", playing ? "Pause" : "Play", ImVec2(70, 30), pal.primary, playing, s.meters.beatPunch * 0.45f)) {
+        if (drawPillButton("play", playing ? "Pause" : "Play", ImVec2(72, 30), pal.primary, playing, s.meters.beatPunch * 0.45f)) {
             if (s.playback.isPlaying) s.audio.pauseToggle();
             else if (auto* pl = s.getActivePlaylist(); pl && !pl->sounds.empty()) s.playSoundItem(pl->sounds[0]);
         }
@@ -572,13 +580,13 @@ void UiRenderer::renderSoundboardView(AppState& s, HWND hwnd, float width, float
         ImGui::SameLine(0, 5);
         const char* repLbl = (s.repeatMode == RepeatMode::Off) ? "Loop: Off"
                            : (s.repeatMode == RepeatMode::RepeatOne) ? "Loop: 1" : "Loop: All";
-        if (drawPillButton("rep", repLbl, ImVec2(80, 30), pal.accent, s.repeatMode != RepeatMode::Off, 0.f, true)) {
+        if (drawPillButton("rep", repLbl, ImVec2(82, 30), pal.accent, s.repeatMode != RepeatMode::Off, 0.f, true)) {
             s.repeatMode = static_cast<RepeatMode>((static_cast<int>(s.repeatMode) + 1) % 3);
             s.audio.setLoopActiveVoice(s.repeatMode == RepeatMode::RepeatOne);
             s.dirtySave = true; s.saveCooldown = 0.3f;
         }
         ImGui::SameLine(0, 5);
-        if (drawPillButton("ovlp", s.overlapMode ? "Overlap" : "Single", ImVec2(72, 30),
+        if (drawPillButton("ovlp", s.overlapMode ? "Overlap" : "Single", ImVec2(74, 30),
                            pal.primary, !s.overlapMode, 0.f, true)) {
             s.overlapMode = !s.overlapMode;
             s.addToast(s.overlapMode ? "Overlap ON — sounds stack" : "Single ON — new sound stops previous", pal.primary, 2.0f);
@@ -587,13 +595,27 @@ void UiRenderer::renderSoundboardView(AppState& s, HWND hwnd, float width, float
 
         ImGui::TableNextColumn();
         float remW = ImGui::GetContentRegionAvail().x;
-        if (remW > 130.f) {
-            ImGui::SetNextItemWidth(std::max(80.f, remW - 58.f));
+        if (remW > 110.f) {
+            ImGui::SetNextItemWidth(std::max(72.f, remW - 44.f));
             ImGui::InputTextWithHint("##srch", "Search sounds...", s.searchQuery, sizeof(s.searchQuery));
             ImGui::SameLine(0, 6);
-            if (drawPillButton("vm", s.viewMode == ViewMode::Grid ? "List" : "Grid", ImVec2(50, 30), pal.primary, false, 0.f, true)) {
-                s.viewMode = (s.viewMode == ViewMode::Grid) ? ViewMode::List : ViewMode::Grid;
-                s.dirtySave = true; s.saveCooldown = 0.3f;
+            if (drawPillButton("moreTr", "...", ImVec2(36, 30), pal.primary, s.shuffle || s.viewMode == ViewMode::List, 0.f, true)) {
+                ImGui::OpenPopup("##MoreTrPop");
+            }
+            if (ImGui::BeginPopup("##MoreTrPop")) {
+                if (ImGui::MenuItem("Shuffle", nullptr, s.shuffle)) {
+                    s.shuffle = !s.shuffle;
+                    s.dirtySave = true; s.saveCooldown = 0.3f;
+                }
+                if (ImGui::MenuItem("Grid View", nullptr, s.viewMode == ViewMode::Grid)) {
+                    s.viewMode = ViewMode::Grid;
+                    s.dirtySave = true; s.saveCooldown = 0.3f;
+                }
+                if (ImGui::MenuItem("List View", nullptr, s.viewMode == ViewMode::List)) {
+                    s.viewMode = ViewMode::List;
+                    s.dirtySave = true; s.saveCooldown = 0.3f;
+                }
+                ImGui::EndPopup();
             }
         }
         ImGui::EndTable();
@@ -635,9 +657,9 @@ void UiRenderer::renderHeroVisualizer(AppState& s, float width) {
 
     // Track title + optional active preset chip
     float tx = p0.x + 114.f;
-    std::string rawTitle = s.playback.activeTitle.empty() ? "Ready — click any sound or press F1–F8" : s.playback.activeTitle;
+    std::string rawTitle = s.playback.activeTitle.empty() ? "Ready — click a sound or press a hotkey" : s.playback.activeTitle;
     std::string title = ShapeArabicForImGui(rawTitle);
-    dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(tx, p0.y + 12.f), U32(pal.textMain), title.c_str());
+    dl->AddText(m_fontBold, m_fontBold->LegacySize, Snap(tx, p0.y + 12.f), U32(pal.textMain), title.c_str());
 
     FxSettings fx = s.audio.getFxSettings();
     if (fx.preset != FxPresetId::Clean || !s.activeCustomPresetId.empty()) {
@@ -863,9 +885,9 @@ void UiRenderer::renderSoundGrid(AppState& s, HWND hwnd, float availH) {
 
         std::string dispTitle = ShapeArabicForImGui(item.title);
         ImVec4 clip(c0.x + 24, c0.y + 10, c1.x - 14, c1.y - 32);
-        dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(c0.x + 26, c0.y + 15), IM_COL32(0, 0, 0, 185),
+        dl->AddText(m_fontBold, m_fontBold->LegacySize, Snap(c0.x + 26, c0.y + 15), IM_COL32(0, 0, 0, 185),
                     dispTitle.c_str(), nullptr, cardW - 40.f, &clip);
-        dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(c0.x + 25, c0.y + 14), IM_COL32(252, 253, 255, 255),
+        dl->AddText(m_fontBold, m_fontBold->LegacySize, Snap(c0.x + 25, c0.y + 14), IM_COL32(252, 253, 255, 255),
                     dispTitle.c_str(), nullptr, cardW - 40.f, &clip);
 
         // Minimal footer: hotkey + duration + play count
@@ -1211,26 +1233,37 @@ void UiRenderer::renderSettingsView(AppState& s, float width, float height) {
 
     const auto& playDevs = s.audio.getPlaybackDevices();
     const auto& capDevs  = s.audio.getCaptureDevices();
+    const float cardGap  = 10.f;
+    const float colWidth = std::max(280.f, width - 14.f);
 
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(7, 7));
-    if (ImGui::BeginTable("##SetTbl", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoBordersInBody)) {
-        ImGui::TableNextRow();
-
-        // Card 1: Audio Devices
-        ImGui::TableNextColumn();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 16));
-        ImGui::BeginChild("##SDev", ImVec2(0, 260.f), ImGuiChildFlags_AlwaysUseWindowPadding);
+    auto beginCard = [&](const char* id, const char* title, const Color4& titleCol, float cardH) {
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 14));
+        ImGui::BeginChild(id, ImVec2(colWidth, cardH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
         ImGui::PushFont(m_fontBold);
-        ImGui::TextColored(V4(pal.primary), "Audio Devices");
+        ImGui::TextColored(V4(titleCol), "%s", title);
         ImGui::PopFont();
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 62.f);
-        if (drawPillButton("refD", "Refresh", ImVec2(70, 24), pal.primary, false, 0.f, true)) {
-            s.audio.refreshDevices();
-            s.addToast(s.audio.hasVirtualCableDetected() ? "VB-CABLE detected!" : "Devices refreshed", pal.primary, 2.0f);
-        }
-        ImGui::Dummy(ImVec2(0, 4));
+    };
+    auto endCard = [&]() {
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::Dummy(ImVec2(0, cardGap));
+    };
 
-        ImGui::PushFont(m_fontSmall); ImGui::TextDisabled("Speaker Output (You Hear)"); ImGui::PopFont();
+    // 1. Audio
+    float audioH = s.audio.hasVirtualCableDetected() ? 156.f : 192.f;
+    beginCard("##SAudio", "Audio", pal.primary, audioH);
+    ImGui::SameLine(std::max(100.f, colWidth - 90.f));
+    if (drawPillButton("refD", "Refresh", ImVec2(72, 24), pal.primary, false, 0.f, true)) {
+        s.audio.refreshDevices();
+        s.addToast(s.audio.hasVirtualCableDetected() ? "VB-CABLE detected!" : "Devices refreshed", pal.primary, 2.0f);
+    }
+    ImGui::Dummy(ImVec2(0, 4));
+
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10, 2));
+    if (ImGui::BeginTable("##AudTbl", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoBordersInBody)) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::PushFont(m_fontSmall); ImGui::TextDisabled("Speaker Output"); ImGui::PopFont();
         ImGui::SetNextItemWidth(-1);
         std::string spkCur = s.audio.getSpeakerDeviceName().empty() ? "(None)" : s.audio.getSpeakerDeviceName();
         if (ImGui::BeginCombo("##Spk", spkCur.c_str())) {
@@ -1241,15 +1274,14 @@ void UiRenderer::renderSettingsView(AppState& s, float width, float height) {
             }
             ImGui::EndCombo();
         }
-        ImGui::Dummy(ImVec2(0, 4));
 
+        ImGui::TableNextColumn();
         ImGui::PushFont(m_fontSmall);
         ImGui::TextDisabled("Mic Output (VB-CABLE)");
         ImGui::SameLine();
         if (s.audio.isMicOutputActive()) ImGui::TextColored(ImVec4(0.18f, 1.f, 0.56f, 1.f), "● Live");
         else ImGui::TextColored(ImVec4(1.f, 0.72f, 0.2f, 1.f), "● Not Set");
         ImGui::PopFont();
-
         ImGui::SetNextItemWidth(-1);
         std::string mcCur = s.audio.getMicOutputDeviceName().empty() ? "(Disabled)" : s.audio.getMicOutputDeviceName();
         if (ImGui::BeginCombo("##MOut", mcCur.c_str())) {
@@ -1265,190 +1297,269 @@ void UiRenderer::renderSettingsView(AppState& s, float width, float height) {
             }
             ImGui::EndCombo();
         }
+        ImGui::EndTable();
+    }
+    ImGui::PopStyleVar();
+    ImGui::Dummy(ImVec2(0, 4));
+    bool hearFx = s.audio.getSpeakerHearFx();
+    if (ImGui::Checkbox("Hear FX in my headphones", &hearFx)) {
+        s.audio.setSpeakerHearFx(hearFx);
+        s.dirtySave = true; s.saveCooldown = 0.15f;
+    }
+    if (!s.audio.hasVirtualCableDetected()) {
         ImGui::Dummy(ImVec2(0, 4));
-
-        bool hearFx = s.audio.getSpeakerHearFx();
-        if (ImGui::Checkbox("Hear FX in my headphones", &hearFx)) {
-            s.audio.setSpeakerHearFx(hearFx);
-            s.dirtySave = true; s.saveCooldown = 0.15f;
+        bool hasLocal = !s.findLocalVbCableInstaller().empty();
+        if (drawPillButton("vbGo", hasLocal ? "Install VB-CABLE (Downloaded)" : "VB-CABLE Setup Guide",
+                           ImVec2(240, 28), Color4{1.f, 0.72f, 0.16f, 1.f}, true)) {
+            if (hasLocal) s.launchVbCableInstaller();
+            else s.showVirtualCableModal = true;
         }
-        bool mSpk = s.audio.isSpeakerMuted();
-        if (ImGui::Checkbox("Mute Speaker", &mSpk)) { s.audio.setSpeakerMuted(mSpk); s.dirtySave = true; s.saveCooldown = 0.15f; }
-        ImGui::SameLine(170);
-        bool mMic = s.audio.isMicSendMuted();
-        if (ImGui::Checkbox("Mute Mic Send", &mMic)) { s.audio.setMicSendMuted(mMic); s.dirtySave = true; s.saveCooldown = 0.15f; }
+    }
+    endCard();
 
-        if (!s.audio.hasVirtualCableDetected()) {
-            ImGui::Dummy(ImVec2(0, 4));
-            bool hasLocal = !s.findLocalVbCableInstaller().empty();
-            if (drawPillButton("vbGo", hasLocal ? "Install VB-CABLE (Downloaded)" : "VB-CABLE Setup Guide",
-                               ImVec2(-1, 28), Color4{1.f, 0.72f, 0.16f, 1.f}, true)) {
-                if (hasLocal) s.launchVbCableInstaller();
-                else s.showVirtualCableModal = true;
+    // 2. Microphone
+    beginCard("##SMic", "Microphone", pal.accent, 188.f);
+    ImGui::Dummy(ImVec2(0, 2));
+    bool passOn = s.audio.isRealMicPassEnabled();
+    if (ImGui::Checkbox("Mix my real mic into output", &passOn)) {
+        s.audio.setRealMicPassEnabled(passOn);
+        if (passOn && !s.audio.isRealMicActive() && s.audio.getRealMicInputDeviceIndex() >= 0) {
+            s.audio.setRealMicInputDevice(s.audio.getRealMicInputDeviceIndex());
+        }
+        s.dirtySave = true; s.saveCooldown = 0.15f;
+    }
+    ImGui::SetNextItemWidth(-1);
+    std::string rCur = s.audio.getRealMicInputDeviceName().empty() ? "(Pick Microphone)" : s.audio.getRealMicInputDeviceName();
+    if (ImGui::BeginCombo("##RMic", rCur.c_str())) {
+        for (const auto& d : capDevs) {
+            if (ImGui::Selectable(d.name.c_str(), d.deviceIndex == s.audio.getRealMicInputDeviceIndex())) {
+                if (s.audio.setRealMicInputDevice(d.deviceIndex)) { s.dirtySave = true; s.saveCooldown = 0.15f; }
             }
         }
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-
-        // Card 2: Real Microphone & Voice FX
+        ImGui::EndCombo();
+    }
+    ImGui::Dummy(ImVec2(0, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10, 2));
+    if (ImGui::BeginTable("##MicSl", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoBordersInBody)) {
+        ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 16));
-        ImGui::BeginChild("##SMic", ImVec2(0, 260.f), ImGuiChildFlags_AlwaysUseWindowPadding);
-        ImGui::PushFont(m_fontBold);
-        ImGui::TextColored(V4(pal.accent), "Real Mic & Voice FX");
-        ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0, 4));
-
-        bool passOn = s.audio.isRealMicPassEnabled();
-        if (ImGui::Checkbox("Mix my real mic into output", &passOn)) {
-            s.audio.setRealMicPassEnabled(passOn);
-            if (passOn && !s.audio.isRealMicActive() && s.audio.getRealMicInputDeviceIndex() >= 0) {
-                s.audio.setRealMicInputDevice(s.audio.getRealMicInputDeviceIndex());
-            }
-            s.dirtySave = true; s.saveCooldown = 0.15f;
-        }
-        ImGui::SetNextItemWidth(-1);
-        std::string rCur = s.audio.getRealMicInputDeviceName().empty() ? "(Pick Microphone)" : s.audio.getRealMicInputDeviceName();
-        if (ImGui::BeginCombo("##RMic", rCur.c_str())) {
-            for (const auto& d : capDevs) {
-                if (ImGui::Selectable(d.name.c_str(), d.deviceIndex == s.audio.getRealMicInputDeviceIndex())) {
-                    if (s.audio.setRealMicInputDevice(d.deviceIndex)) { s.dirtySave = true; s.saveCooldown = 0.15f; }
-                }
-            }
-            ImGui::EndCombo();
-        }
-        float rw2 = ImGui::GetContentRegionAvail().x;
+        float mw = ImGui::GetContentRegionAvail().x;
         float rvol = s.audio.getRealMicPassVolume() * 100.f;
         float oldRv = rvol;
         ImGui::PushFont(m_fontSmall);
         ImGui::TextDisabled("Voice Level");
-        ImGui::SameLine(rw2 - 42.f);
+        ImGui::SameLine(std::max(80.f, mw - 42.f));
         ImGui::Text("%.0f%%", rvol);
         ImGui::PopFont();
-        drawThinSlider("rvS", &rvol, 0.f, 250.f, pal.accent, rw2, 18.f);
+        drawThinSlider("rvS", &rvol, 0.f, 250.f, pal.accent, mw, 18.f);
         if (std::fabs(rvol - oldRv) > 0.1f) { s.audio.setRealMicPassVolume(rvol / 100.f); s.dirtySave = true; s.saveCooldown = 0.25f; }
 
+        ImGui::TableNextColumn();
+        float gw = ImGui::GetContentRegionAvail().x;
         float gdb = s.audio.getRealMicGateDb();
         float oldG = gdb;
         ImGui::PushFont(m_fontSmall);
         ImGui::TextDisabled("Noise Gate");
-        ImGui::SameLine(rw2 - 46.f);
+        ImGui::SameLine(std::max(80.f, gw - 46.f));
         ImGui::Text("%.0f dB", gdb);
         ImGui::PopFont();
-        drawThinSlider("gtS", &gdb, -65.f, -18.f, pal.primary, rw2, 18.f);
+        drawThinSlider("gtS", &gdb, -65.f, -18.f, pal.primary, gw, 18.f);
         if (std::fabs(gdb - oldG) > 0.1f) { s.audio.setRealMicGateDb(gdb); s.dirtySave = true; s.saveCooldown = 0.25f; }
-
-        bool vfx = s.audio.isRealMicFxEnabled();
-        if (ImGui::Checkbox("Voice FX", &vfx)) { s.audio.setRealMicFxEnabled(vfx); s.dirtySave = true; s.saveCooldown = 0.15f; }
-        ImGui::SameLine(130);
-        bool mon = s.audio.isMonitorRealMic();
-        if (ImGui::Checkbox("Hear Myself", &mon)) {
-            s.audio.setMonitorRealMic(mon);
-            if (mon && !s.audio.isRealMicActive() && s.audio.getRealMicInputDeviceIndex() >= 0) {
-                s.audio.setRealMicInputDevice(s.audio.getRealMicInputDeviceIndex());
-            }
-            s.dirtySave = true; s.saveCooldown = 0.15f;
-        }
-        ImGui::PushFont(m_fontSmall);
-        ImGui::TextDisabled("Discord/game mic: CABLE Output (VB-Audio)");
-        ImGui::PopFont();
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-
-        // Row 2: Playback & General | Visuals & Theme
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 16));
-        ImGui::BeginChild("##SGen", ImVec2(0, 196.f), ImGuiChildFlags_AlwaysUseWindowPadding);
-        ImGui::PushFont(m_fontBold);
-        ImGui::TextColored(V4(pal.secondary), "Playback");
-        ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0, 4));
-        bool stopPrev = !s.overlapMode;
-        if (ImGui::Checkbox("Stop previous sound when playing a new one", &stopPrev)) {
-            s.overlapMode = !stopPrev;
-            s.dirtySave = true; s.saveCooldown = 0.2f;
-        }
-        if (ImGui::Checkbox("Auto-boost mic on meme presets", &s.autoBoostOnMemePreset)) {
-            s.dirtySave = true; s.saveCooldown = 0.2f;
-        }
-        if (ImGui::Checkbox("Global hotkeys (F1–F12 / custom)", &s.globalHotkeysEnabled)) {
-            s.dirtySave = true; s.saveCooldown = 0.2f;
-        }
-        ImGui::Dummy(ImVec2(0, 6));
-        float b3 = (ImGui::GetContentRegionAvail().x - 12.f) / 3.f;
-        if (drawPillButton("svN", "Save", ImVec2(b3, 30), pal.primary, true)) {
-            s.save();
-            s.addToast("Settings saved", pal.primary, 1.8f);
-        }
-        ImGui::SameLine(0, 6);
-        if (drawPillButton("opS", "Sounds Dir", ImVec2(b3, 30), pal.secondary, false, 0.f, true)) s.openSoundsFolder();
-        ImGui::SameLine(0, 6);
-        if (!m_confirmResetStats) {
-            if (drawPillButton("rs1", "Reset Stats", ImVec2(b3, 30), pal.danger, false, 0.f, true)) m_confirmResetStats = true;
-        } else {
-            if (drawPillButton("rs2", "Confirm?", ImVec2(b3, 30), pal.danger, true)) {
-                s.stats = GlobalStats{};
-                for (auto& pl : s.getPlaylists()) for (auto& it : pl.sounds) { it.playCount = 0; it.bassBoostPlays = 0; }
-                m_confirmResetStats = false;
-                s.save();
-                s.addToast("Stats reset", pal.danger, 2.0f);
-            }
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-
-        ImGui::TableNextColumn();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 16));
-        ImGui::BeginChild("##SVis", ImVec2(0, 196.f), ImGuiChildFlags_AlwaysUseWindowPadding);
-        ImGui::PushFont(m_fontBold);
-        ImGui::TextColored(V4(pal.primary), "Visuals & Theme");
-        ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0, 4));
-        float vw = ImGui::GetContentRegionAvail().x;
-        float vfxP = s.vfxIntensity * 100.f;
-        float oldV = vfxP;
-        ImGui::PushFont(m_fontSmall);
-        ImGui::TextDisabled("VFX Intensity");
-        ImGui::SameLine(vw - 42.f);
-        ImGui::Text("%.0f%%", vfxP);
-        ImGui::PopFont();
-        drawThinSlider("vfxS", &vfxP, 0.f, 140.f, pal.primary, vw, 18.f);
-        if (std::fabs(vfxP - oldV) > 0.1f) { s.vfxIntensity = vfxP / 100.f; s.dirtySave = true; s.saveCooldown = 0.35f; }
-
-        if (ImGui::Checkbox("Shake on drops", &s.screenShakeEnabled)) { s.dirtySave = true; s.saveCooldown = 0.2f; }
-        ImGui::SameLine(160);
-        if (ImGui::Checkbox("Reduced motion", &s.reducedMotion)) { s.dirtySave = true; s.saveCooldown = 0.2f; }
-        ImGui::Dummy(ImVec2(0, 6));
-        float tw = (vw - 20.f) / 5.f;
-        const char* tnames[5] = {"Neon", "Inferno", "Vapor", "Matrix", "Aurora"};
-        for (int t = 0; t < 5; ++t) {
-            if (t > 0) ImGui::SameLine(0, 5);
-            const ThemePalette& tp = GetThemePalette(static_cast<ThemeId>(t));
-            if (drawPillButton(tp.name, tnames[t], ImVec2(tw, 30), tp.primary, s.savedUserTheme == static_cast<ThemeId>(t), 0.f, true)) {
-                s.savedUserTheme = static_cast<ThemeId>(t);
-                s.theme = s.savedUserTheme;
-                s.dirtySave = true; s.saveCooldown = 0.2f;
-            }
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-
         ImGui::EndTable();
     }
     ImGui::PopStyleVar();
+    ImGui::Dummy(ImVec2(0, 2));
+    bool vfx = s.audio.isRealMicFxEnabled();
+    if (ImGui::Checkbox("Voice FX", &vfx)) { s.audio.setRealMicFxEnabled(vfx); s.dirtySave = true; s.saveCooldown = 0.15f; }
+    ImGui::SameLine(140);
+    bool mon = s.audio.isMonitorRealMic();
+    if (ImGui::Checkbox("Hear Myself", &mon)) {
+        s.audio.setMonitorRealMic(mon);
+        if (mon && !s.audio.isRealMicActive() && s.audio.getRealMicInputDeviceIndex() >= 0) {
+            s.audio.setRealMicInputDevice(s.audio.getRealMicInputDeviceIndex());
+        }
+        s.dirtySave = true; s.saveCooldown = 0.15f;
+    }
+    endCard();
 
-    ImGui::Dummy(ImVec2(0, 6));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 12));
-    ImGui::BeginChild("##SAbout", ImVec2(0, 60.f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+    // 3. Playback
+    beginCard("##SPlay", "Playback", pal.secondary, 136.f);
+    ImGui::Dummy(ImVec2(0, 2));
+    bool stopPrev = !s.overlapMode;
+    if (ImGui::Checkbox("Stop previous sound when playing a new one", &stopPrev)) {
+        s.overlapMode = !stopPrev;
+        s.dirtySave = true; s.saveCooldown = 0.2f;
+    }
+    if (ImGui::Checkbox("Auto-boost mic on meme presets", &s.autoBoostOnMemePreset)) {
+        s.dirtySave = true; s.saveCooldown = 0.2f;
+    }
+    if (ImGui::Checkbox("Global hotkeys", &s.globalHotkeysEnabled)) {
+        s.dirtySave = true; s.saveCooldown = 0.2f;
+    }
+    ImGui::SameLine(200);
+    if (ImGui::Checkbox("Check for updates at startup", &s.checkUpdatesOnStartup)) {
+        s.dirtySave = true; s.saveCooldown = 0.2f;
+    }
+    endCard();
+
+    // 4. Keybindings (existing 2-column table)
+    beginCard("##SKeys", "Keybindings", pal.primary, 198.f);
+    ImGui::Dummy(ImVec2(0, 4));
+    struct ActionBindRow { const char* id; const char* label; int* vk; };
+    ActionBindRow rows[] = {
+        {"pauseResume",    "Pause / Resume",   &s.hkPauseResume},
+        {"stopAll",        "Stop All",         &s.hkStopAll},
+        {"nextSound",      "Next Sound",       &s.hkNextSound},
+        {"prevSound",      "Previous Sound",   &s.hkPrevSound},
+        {"muteMic",        "Mute Mic Send",    &s.hkMuteMic},
+        {"toggleVoiceFx",  "Toggle Voice FX",  &s.hkToggleVoiceFx},
+        {"toggleMemeBass", "Toggle Meme Bass", &s.hkToggleMemeBass}
+    };
+    if (!s.awaitingActionHotkeyId.empty()) {
+        int captured = AppState::CapturePressedVk();
+        if (captured < 0) {
+            s.awaitingActionHotkeyId.clear();
+        } else if (captured > 0) {
+            for (auto& r : rows) {
+                if (s.awaitingActionHotkeyId == r.id) {
+                    *r.vk = captured;
+                    s.markKeyHeld(captured);
+                    s.dirtySave = true; s.saveCooldown = 0.2f;
+                    s.addToast(std::string(r.label) + " bound to " + VkToShortName(captured), pal.primary, 2.0f);
+                    break;
+                }
+            }
+            s.awaitingActionHotkeyId.clear();
+        }
+    }
+
+    if (ImGui::BeginTable("##KeyTbl", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoBordersInBody)) {
+        for (int i = 0; i < 7; ++i) {
+            if (i % 2 == 0) ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::PushID(rows[i].id);
+            float colW = ImGui::GetContentRegionAvail().x;
+            bool capturing = (s.awaitingActionHotkeyId == rows[i].id);
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%s", rows[i].label);
+
+            float btnAreaW = 148.f;
+            ImGui::SameLine(std::max(120.f, colW - btnAreaW));
+            const char* kLbl = capturing ? "Press key..." : (*rows[i].vk ? VkToShortName(*rows[i].vk) : "Unbound");
+            Color4 kCol = capturing ? Color4{1.f, 0.80f, 0.14f, 1.f} : (*rows[i].vk ? pal.primary : pal.textDim);
+            if (drawPillButton("bk", kLbl, ImVec2(110.f, 26.f), kCol, capturing || *rows[i].vk != 0, 0.f, !capturing && *rows[i].vk == 0)) {
+                s.awaitingActionHotkeyId = capturing ? "" : rows[i].id;
+            }
+            ImGui::SameLine(0, 4);
+            if (drawPillButton("ck", "x", ImVec2(26.f, 26.f), pal.danger, false, 0.f, true)) {
+                *rows[i].vk = 0;
+                if (capturing) s.awaitingActionHotkeyId.clear();
+                s.dirtySave = true; s.saveCooldown = 0.2f;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    endCard();
+
+    // 5. Appearance
+    beginCard("##SVis", "Appearance", pal.primary, 166.f);
+    ImGui::Dummy(ImVec2(0, 4));
+    float vw = ImGui::GetContentRegionAvail().x;
+    float vfxP = s.vfxIntensity * 100.f;
+    float oldV = vfxP;
     ImGui::PushFont(m_fontSmall);
-    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.3.1");
-    ImGui::SameLine();
-    ImGui::TextDisabled("  ·  Space = Play/Pause   ·   Esc = Stop   ·   Left/Right = Seek   ·   Right-click pad = Image / Hotkey / Edit");
-    ImGui::TextDisabled("Audio: WAV, MP3, FLAC, OGG, M4A, AAC, WMA, MP4, OPUS, WEBM   ·   Images: PNG, JPG, BMP, GIF, TGA");
+    ImGui::TextDisabled("VFX Intensity");
+    ImGui::SameLine(std::max(100.f, vw - 42.f));
+    ImGui::Text("%.0f%%", vfxP);
     ImGui::PopFont();
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
+    drawThinSlider("vfxS", &vfxP, 0.f, 140.f, pal.primary, vw, 18.f);
+    if (std::fabs(vfxP - oldV) > 0.1f) { s.vfxIntensity = vfxP / 100.f; s.dirtySave = true; s.saveCooldown = 0.35f; }
+
+    ImGui::Dummy(ImVec2(0, 2));
+    if (ImGui::Checkbox("Shake on drops", &s.screenShakeEnabled)) { s.dirtySave = true; s.saveCooldown = 0.2f; }
+    ImGui::SameLine(170);
+    if (ImGui::Checkbox("Reduced motion", &s.reducedMotion)) { s.dirtySave = true; s.saveCooldown = 0.2f; }
+    ImGui::Dummy(ImVec2(0, 6));
+    float tw = (vw - 24.f) / 5.f;
+    const char* tnames[5] = {"Neon", "Inferno", "Vapor", "Matrix", "Aurora"};
+    for (int t = 0; t < 5; ++t) {
+        if (t > 0) ImGui::SameLine(0, 6);
+        const ThemePalette& tp = GetThemePalette(static_cast<ThemeId>(t));
+        if (drawPillButton(tp.name, tnames[t], ImVec2(tw, 30), tp.primary, s.savedUserTheme == static_cast<ThemeId>(t), 0.f, true)) {
+            s.savedUserTheme = static_cast<ThemeId>(t);
+            s.theme = s.savedUserTheme;
+            s.dirtySave = true; s.saveCooldown = 0.2f;
+        }
+    }
+    endCard();
+
+    // 6. About & Creator Credit
+    beginCard("##SAbout", "About", pal.textMain, 158.f);
+    ImGui::Dummy(ImVec2(0, 2));
+    ImGui::PushFont(m_fontBold);
+    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v%s", kAppVersion);
+    ImGui::PopFont();
+    ImGui::PushFont(m_fontMain);
+    ImGui::TextColored(V4(pal.accent), "Created by BuilderH7X");
+    ImGui::PopFont();
+
+    ImGui::Dummy(ImVec2(0, 4));
+    std::string updText;
+    Color4 updCol = pal.textDim;
+    if (s.updater.isChecking()) {
+        updText = "Checking for updates...";
+    } else if (s.updateAvailable) {
+        updText = "Update available: " + s.updater.latestTag();
+        updCol = pal.primary;
+    } else if (s.updater.failed()) {
+        updText = "Could not reach GitHub";
+    } else if (s.updater.done()) {
+        updText = "Up to date";
+        updCol = Color4{0.18f, 1.f, 0.56f, 1.f};
+    } else {
+        updText = "Updates not checked yet";
+    }
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(V4(updCol), "%s", updText.c_str());
+
+    ImGui::SameLine(0, 14);
+    if (drawPillButton("chkUpd", s.updater.isChecking() ? "Checking..." : "Check now",
+                       ImVec2(92, 26), pal.primary, false, 0.f, true)) {
+        if (!s.updater.isChecking()) s.checkForUpdatesNow();
+    }
+    if (s.updateAvailable) {
+        ImGui::SameLine(0, 6);
+        if (drawPillButton("dlUpd", "Download", ImVec2(86, 26), pal.primary, true)) {
+            s.openUrl(s.updater.htmlUrl());
+        }
+    }
+    ImGui::SameLine(0, 6);
+    if (drawPillButton("ghBtn", "GitHub", ImVec2(72, 26), pal.accent, false, 0.f, true)) {
+        s.openUrl("https://github.com/BuilderH7X/BoomDeck");
+    }
+    ImGui::SameLine(0, 6);
+    if (drawPillButton("opS", "Sounds Dir", ImVec2(86, 26), pal.secondary, false, 0.f, true)) {
+        s.openSoundsFolder();
+    }
+    ImGui::SameLine(0, 6);
+    if (!m_confirmResetStats) {
+        if (drawPillButton("rs1", "Reset Stats", ImVec2(88, 26), pal.danger, false, 0.f, true)) m_confirmResetStats = true;
+    } else {
+        if (drawPillButton("rs2", "Confirm?", ImVec2(88, 26), pal.danger, true)) {
+            s.stats = GlobalStats{};
+            for (auto& pl : s.getPlaylists()) for (auto& it : pl.sounds) { it.playCount = 0; it.bassBoostPlays = 0; }
+            m_confirmResetStats = false;
+            s.save();
+            s.addToast("Stats reset", pal.danger, 2.0f);
+        }
+    }
+
+    ImGui::PushFont(m_fontSmall);
+    ImGui::TextDisabled("Right-click any pad to set cover image, color, volume, or hotkey.");
+    ImGui::PopFont();
+    endCard();
 
     ImGui::EndChild();
     ImGui::PopStyleColor();
@@ -1640,16 +1751,16 @@ void UiRenderer::renderSoundEditModal(AppState& s, HWND hwnd) {
         ImGui::Spacing();
         ImGui::Text("Hotkey: %s", item->hotkeyVk ? VkToShortName(item->hotkeyVk) : "None");
         if (s.awaitingHotkeyCapture) {
-            ImGui::TextColored(ImVec4(1.f, 0.85f, 0.15f, 1.f), "Press any key...");
-            for (int vk = 0x30; vk <= 0x87; ++vk) {
-                if (GetAsyncKeyState(vk) & 0x8000) {
-                    item->hotkeyVk = vk;
-                    s.awaitingHotkeyCapture = false;
-                    s.dirtySave = true; s.saveCooldown = 0.3f;
-                    break;
-                }
+            ImGui::TextColored(ImVec4(1.f, 0.85f, 0.15f, 1.f), "Press any key... (Esc cancels)");
+            int captured = AppState::CapturePressedVk();
+            if (captured < 0) {
+                s.awaitingHotkeyCapture = false;
+            } else if (captured > 0) {
+                item->hotkeyVk = captured;
+                s.markKeyHeld(captured);
+                s.awaitingHotkeyCapture = false;
+                s.dirtySave = true; s.saveCooldown = 0.3f;
             }
-            if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) s.awaitingHotkeyCapture = false;
         } else {
             if (ImGui::Button("Bind Key", ImVec2(100, 28))) s.awaitingHotkeyCapture = true;
             ImGui::SameLine();

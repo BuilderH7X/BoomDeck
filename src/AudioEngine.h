@@ -180,9 +180,9 @@ private:
     float m_spkLimiterEnv = 1.0f;
 
     // Cross-device lock-free ring buffers (stereo interleaved)
-    SpscRingBuffer m_micBusRing{65536};
-    SpscRingBuffer m_realMicRing{32768};
-    SpscRingBuffer m_realMicMonRing{32768};
+    SpscRingBuffer m_micBusRing{32768};
+    SpscRingBuffer m_realMicRing{16384};
+    SpscRingBuffer m_realMicMonRing{16384};
     SpscRingBuffer m_fftRing{8192};
 
     // Finished notification

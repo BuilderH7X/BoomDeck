@@ -57,6 +57,57 @@ static std::string WideToUtf8Local(const std::wstring& w) {
 AppState::AppState(AudioEngine& a, VfxRenderer& v)
     : audio(a), vfx(v) {}
 
+AppState::~AppState() {
+    m_stopBgThread.store(true);
+    if (m_bgScanThread.joinable()) {
+        m_bgScanThread.join();
+    }
+}
+
+void AppState::markKeyHeld(int vk) {
+    if (vk > 0 && vk < 256) m_prevKeyState[vk] = true;
+}
+
+int AppState::CapturePressedVk() {
+    if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) return -1;
+
+    static const int kCandidateVks[] = {
+        // Mouse side buttons
+        VK_XBUTTON1, VK_XBUTTON2,
+        // Control & navigation keys
+        VK_BACK, VK_TAB, VK_RETURN, VK_PAUSE, VK_CAPITAL,
+        VK_SPACE, VK_PRIOR, VK_NEXT, VK_END, VK_HOME,
+        VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN,
+        VK_SNAPSHOT, VK_INSERT, VK_DELETE,
+        VK_NUMLOCK, VK_SCROLL,
+        // Left/Right modifiers (skip generic dupes)
+        VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU,
+        // OEM punctuation
+        VK_OEM_1, VK_OEM_PLUS, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD,
+        VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7
+    };
+    for (int vk : kCandidateVks) {
+        if (GetAsyncKeyState(vk) & 0x8000) return vk;
+    }
+    // 0-9
+    for (int vk = '0'; vk <= '9'; ++vk) {
+        if (GetAsyncKeyState(vk) & 0x8000) return vk;
+    }
+    // A-Z
+    for (int vk = 'A'; vk <= 'Z'; ++vk) {
+        if (GetAsyncKeyState(vk) & 0x8000) return vk;
+    }
+    // Numpad 0-9, *, +, sep, -, ., /
+    for (int vk = VK_NUMPAD0; vk <= VK_DIVIDE; ++vk) {
+        if (GetAsyncKeyState(vk) & 0x8000) return vk;
+    }
+    // F1-F24
+    for (int vk = VK_F1; vk <= VK_F24; ++vk) {
+        if (GetAsyncKeyState(vk) & 0x8000) return vk;
+    }
+    return 0;
+}
+
 std::string AppState::nextId(const char* prefix) {
     return std::string(prefix) + "_" + std::to_string(NowUnixSec()) + "_" + std::to_string(m_idCounter++);
 }
@@ -92,28 +143,85 @@ void AppState::initialize(const std::string& appDir) {
                  GetThemePalette(theme).primary, 4.5f);
         save();
     } else {
-        // Probe waveforms & auto-extract embedded cover art for existing sounds
-        std::string coversDir = (fs::path(m_appDir) / "covers").string();
-        bool foundArt = false;
-        for (auto& pl : m_playlists) {
-            for (auto& s : pl.sounds) {
-                std::error_code ec;
-                if (!s.waveformLoaded && fs::exists(fs::path(Utf8ToWideLocal(s.filePath)), ec)) {
-                    double dur = s.durationSec;
-                    audio.probeFile(s.filePath, dur, s.waveform);
-                    if (dur > 0.0) s.durationSec = dur;
-                    s.waveformLoaded = true;
-                }
-                if (s.imagePath.empty() && fs::exists(fs::path(Utf8ToWideLocal(s.filePath)), ec)) {
-                    std::string extracted = ExtractEmbeddedCoverArt(s.filePath, coversDir, s.id);
-                    if (!extracted.empty()) {
-                        s.imagePath = extracted;
-                        foundArt = true;
-                    }
-                }
+        // Offload waveform probing & embedded cover art extraction to a background thread
+        // so the window opens instantaneously without blocking frame 1!
+        struct ScanTask {
+            std::string soundId;
+            std::string filePath;
+            bool needWave = false;
+            bool needArt = false;
+        };
+        std::vector<ScanTask> tasks;
+        for (const auto& pl : m_playlists) {
+            for (const auto& s : pl.sounds) {
+                bool nw = !s.waveformLoaded;
+                bool na = s.imagePath.empty();
+                if (nw || na) tasks.push_back({s.id, s.filePath, nw, na});
             }
         }
-        if (foundArt) save();
+        if (!tasks.empty()) {
+            std::string coversDir = (fs::path(m_appDir) / "covers").string();
+            m_stopBgThread.store(false);
+            if (m_bgScanThread.joinable()) m_bgScanThread.join();
+            m_bgScanThread = std::thread([this, tasks = std::move(tasks), coversDir]() {
+                for (const auto& t : tasks) {
+                    if (m_stopBgThread.load()) break;
+                    std::error_code ec;
+                    fs::path fp(Utf8ToWideLocal(t.filePath));
+                    if (!fs::exists(fp, ec)) continue;
+
+                    BgScanResult res;
+                    res.soundId = t.soundId;
+                    if (t.needWave) {
+                        double dur = 0.0;
+                        if (audio.probeFile(t.filePath, dur, res.waveform)) {
+                            res.durationSec = dur;
+                            res.hasWaveform = true;
+                        }
+                    }
+                    if (m_stopBgThread.load()) break;
+                    if (t.needArt) {
+                        res.imagePath = ExtractEmbeddedCoverArt(t.filePath, coversDir, t.soundId);
+                    }
+                    if (res.hasWaveform || !res.imagePath.empty()) {
+                        std::lock_guard<std::mutex> lock(m_bgResultsMutex);
+                        m_bgResults.push_back(std::move(res));
+                    }
+                }
+            });
+        }
+    }
+
+    if (checkUpdatesOnStartup) {
+        m_updateNotified = false;
+        updater.start();
+    }
+}
+
+void AppState::drainBgScanResults() {
+    std::vector<BgScanResult> local;
+    {
+        std::lock_guard<std::mutex> lock(m_bgResultsMutex);
+        if (m_bgResults.empty()) return;
+        local.swap(m_bgResults);
+    }
+    bool foundArt = false;
+    for (auto& r : local) {
+        if (SoundItem* s = findSoundById(r.soundId)) {
+            if (r.hasWaveform && !s->waveformLoaded) {
+                if (r.durationSec > 0.0) s->durationSec = r.durationSec;
+                s->waveform = std::move(r.waveform);
+                s->waveformLoaded = true;
+            }
+            if (!r.imagePath.empty() && s->imagePath.empty()) {
+                s->imagePath = std::move(r.imagePath);
+                foundArt = true;
+            }
+        }
+    }
+    if (foundArt) {
+        dirtySave = true;
+        saveCooldown = 0.5f;
     }
 }
 
@@ -131,6 +239,16 @@ void AppState::save() {
         j["viewMode"] = static_cast<int>(viewMode);
         j["sortMode"] = static_cast<int>(sortMode);
         j["globalHotkeysEnabled"] = globalHotkeysEnabled;
+        j["checkUpdatesOnStartup"] = checkUpdatesOnStartup;
+        j["actionHotkeys"] = {
+            {"pauseResume",    hkPauseResume},
+            {"stopAll",        hkStopAll},
+            {"nextSound",      hkNextSound},
+            {"prevSound",      hkPrevSound},
+            {"muteMic",        hkMuteMic},
+            {"toggleVoiceFx",  hkToggleVoiceFx},
+            {"toggleMemeBass", hkToggleMemeBass}
+        };
         j["activePlaylistIdx"] = m_activePlaylistIdx;
 
         // Audio state (including selected devices & mute/passthrough toggles!)
@@ -261,6 +379,17 @@ void AppState::load() {
         viewMode = static_cast<ViewMode>(j.value("viewMode", 0));
         sortMode = static_cast<SortMode>(j.value("sortMode", 0));
         globalHotkeysEnabled = j.value("globalHotkeysEnabled", true);
+        checkUpdatesOnStartup = j.value("checkUpdatesOnStartup", true);
+        if (j.contains("actionHotkeys") && j["actionHotkeys"].is_object()) {
+            const auto& ak = j["actionHotkeys"];
+            hkPauseResume    = ak.value("pauseResume", 0);
+            hkStopAll        = ak.value("stopAll", 0);
+            hkNextSound      = ak.value("nextSound", 0);
+            hkPrevSound      = ak.value("prevSound", 0);
+            hkMuteMic        = ak.value("muteMic", 0);
+            hkToggleVoiceFx  = ak.value("toggleVoiceFx", 0);
+            hkToggleMemeBass = ak.value("toggleMemeBass", 0);
+        }
         m_activePlaylistIdx = j.value("activePlaylistIdx", 0);
 
         audio.setRouteMode(static_cast<RouteMode>(j.value("routeMode", 2)));
@@ -394,6 +523,20 @@ float AppState::getMemeIntensity() const {
 }
 
 void AppState::update(float dt) {
+    drainBgScanResults();
+
+    // Check GitHub update result once when finished
+    if (!m_updateNotified && updater.done()) {
+        m_updateNotified = true;
+        if (updater.hasUpdate()) {
+            updateAvailable = true;
+            updateDismissed = false;
+            addToast("Update available: " + updater.latestTag(), GetThemePalette(theme).primary, 5.0f);
+        } else {
+            updateAvailable = false;
+        }
+    }
+
     // Poll audio meters & FFT
     meters = audio.updateMetersAndFft(dt);
     playback = audio.getPlaybackState();
@@ -464,7 +607,7 @@ void AppState::update(float dt) {
     }
 
     // Global hotkeys
-    if (globalHotkeysEnabled && !awaitingHotkeyCapture) {
+    if (globalHotkeysEnabled && !awaitingHotkeyCapture && awaitingActionHotkeyId.empty()) {
         checkGlobalHotkeys();
     }
 
@@ -478,18 +621,76 @@ void AppState::update(float dt) {
 }
 
 void AppState::checkGlobalHotkeys() {
-    auto* pl = getActivePlaylist();
-    if (!pl) return;
+    bool curDown[256]{};
+    bool checked[256]{};
+    auto edgePressed = [&](int vk) -> bool {
+        if (vk <= 0 || vk >= 256) return false;
+        if (!checked[vk]) {
+            checked[vk] = true;
+            curDown[vk] = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        }
+        return curDown[vk] && !m_prevKeyState[vk];
+    };
 
-    for (auto& s : pl->sounds) {
-        if (s.hotkeyVk > 0 && s.hotkeyVk < 256) {
-            bool down = (GetAsyncKeyState(s.hotkeyVk) & 0x8000) != 0;
-            if (down && !m_prevKeyState[s.hotkeyVk]) {
+    // Global action bindings
+    if (edgePressed(hkPauseResume))    togglePauseResume();
+    if (edgePressed(hkStopAll))        stopAll();
+    if (edgePressed(hkNextSound))      playNext(false);
+    if (edgePressed(hkPrevSound))      playPrev();
+    if (edgePressed(hkMuteMic))        toggleMuteMic();
+    if (edgePressed(hkToggleVoiceFx))  toggleVoiceFx();
+    if (edgePressed(hkToggleMemeBass)) toggleMemeBass();
+
+    // Per-sound bindings in active playlist
+    if (auto* pl = getActivePlaylist()) {
+        for (auto& s : pl->sounds) {
+            if (edgePressed(s.hotkeyVk)) {
                 playSoundItem(s, lastWindowW * 0.5f, lastWindowH * 0.45f);
             }
-            m_prevKeyState[s.hotkeyVk] = down;
         }
     }
+
+    // Commit previous key states once (prevents duplicate-binding clobbering)
+    for (int vk = 1; vk < 256; ++vk) {
+        m_prevKeyState[vk] = checked[vk] ? curDown[vk] : false;
+    }
+}
+
+void AppState::togglePauseResume() {
+    if (playback.isPlaying) {
+        audio.pauseToggle();
+        addToast(playback.isPaused ? "Resumed" : "Paused", GetThemePalette(theme).primary, 1.4f);
+    } else if (auto* pl = getActivePlaylist(); pl && !pl->sounds.empty()) {
+        playSoundItem(pl->sounds[0]);
+    }
+}
+
+void AppState::toggleMuteMic() {
+    bool nxt = !audio.isMicSendMuted();
+    audio.setMicSendMuted(nxt);
+    addToast(nxt ? "Mic Send Muted" : "Mic Send Live",
+             nxt ? GetThemePalette(theme).danger : GetThemePalette(theme).primary, 1.8f);
+    dirtySave = true; saveCooldown = 0.25f;
+}
+
+void AppState::toggleVoiceFx() {
+    bool nxt = !audio.isRealMicFxEnabled();
+    audio.setRealMicFxEnabled(nxt);
+    if (nxt && !audio.isRealMicPassEnabled()) {
+        audio.setRealMicPassEnabled(true);
+        if (!audio.isRealMicActive() && audio.getRealMicInputDeviceIndex() >= 0) {
+            audio.setRealMicInputDevice(audio.getRealMicInputDeviceIndex());
+        }
+    }
+    addToast(nxt ? "Voice FX ON" : "Voice FX OFF",
+             nxt ? Color4{1.f, 0.46f, 0.12f, 1.f} : GetThemePalette(theme).textDim, 1.8f);
+    dirtySave = true; saveCooldown = 0.25f;
+}
+
+void AppState::toggleMemeBass() {
+    FxSettings fx = audio.getFxSettings();
+    bool isMeme = (fx.preset == FxPresetId::BassBoostedMeme);
+    applyPreset(isMeme ? FxPresetId::Clean : FxPresetId::BassBoostedMeme, true);
 }
 
 Playlist* AppState::getActivePlaylist() {
@@ -1172,6 +1373,22 @@ void AppState::openSoundsFolder() {
     std::error_code ec;
     fs::create_directories(fs::path(dirW), ec);
     ShellExecuteW(nullptr, L"open", dirW.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void AppState::openUrl(const std::string& url) {
+    if (url.empty()) return;
+    std::wstring urlW = Utf8ToWide(url);
+    std::thread([urlW]() {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        ShellExecuteW(nullptr, L"open", urlW.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        CoUninitialize();
+    }).detach();
+}
+
+void AppState::checkForUpdatesNow() {
+    m_updateNotified = false;
+    updateDismissed = false;
+    updater.start();
 }
 
 } // namespace bd

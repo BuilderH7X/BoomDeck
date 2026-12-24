@@ -17,7 +17,7 @@
 
 ## Features
 
-- **Blazing Fast Native Performance** — Modern C++20 + Direct3D 11 + Dear ImGui + WASAPI (`miniaudio`). ~1.3 MB self-contained executable with zero external runtime DLLs, ~60 MB RAM, and 144–240+ FPS.
+- **Blazing Fast Native Performance** — Modern C++20 + Direct3D 11 + Dear ImGui + WASAPI (`miniaudio`). ~1.3 MB self-contained executable with zero external runtime DLLs, non-blocking background waveform/cover startup scan, 48 MB LRU clip cache, downsampled 512px cover textures, compact font atlas, and ~70 MB RAM at idle.
 - **GPU-Accelerated VFX & Animations** — Fullscreen HLSL audio-reactive aurora/synthwave shader, radial bass orb, 48-bar FFT spectrum analyzer, click ripples, pad spark bursts, floating combo popups, chromatic aberration on heavy bass hits, 5 color themes, VFX intensity slider, and restrained drop-only background shake.
 - **Dual Output Routing (`Speaker` | `Mic` | `Both`)**
   - Independent **My Ears** (`0–200%`) and **Mic Send** (`0–200%`) volume controls + live meters and mute toggles.
@@ -30,7 +30,9 @@
   - Toggle **`Voice FX`** to apply the active preset, EQ, and boost directly to your **real microphone voice** in real time.
   - Built-in **Noise Gate** (`-65` to `-18 dB`), **zero-DC drive**, **24 Hz DC blocker**, gated sub-harmonic rumble, and **`Hear Myself` (Sidetone)** preview.
 - **Organized Tabbed UI (`Soundboard` | `FX` | `Stats` | `Settings`)**
-  - **Soundboard:** Multiple playlists, drag-and-drop import, waveform seek bar, Loop (`Off / 1 / All`), Shuffle, Search, Grid/List view, **Overlap / Single** mode (*stop previous sound when playing a new one*), and global hotkeys (`F1–F12` or custom keys).
+  - **Soundboard:** Simplified layout with multiple playlists, drag-and-drop import, waveform seek bar, Loop (`Off / 1 / All`), **Overlap / Single** mode (*stop previous sound when playing a new one*), Search, and a compact `...` menu for Shuffle and Grid/List view.
+  - **Global Action Keybindings (`Settings → Keybindings`):** Bind global hotkeys for **Pause / Resume**, **Stop All**, **Next / Previous Sound**, **Mute Mic Send**, **Toggle Voice FX**, and **Toggle Meme Bass**. Supports `End`, `Home`, `Ins`, `Del`, `PgUp/PgDn`, Arrows, `Pause`, `ScrLk`, `NumLk`, `PrtSc`, `Caps`, `Space`, `Tab`, `Enter`, `Bksp`, `L/R Shift/Ctrl/Alt`, `F1–F24`, Numpad, Mouse `X1`/`X2`, and OEM punctuation.
+  - **Automatic GitHub Update Checker:** Checks GitHub Releases asynchronously on startup via WinHTTP (with a one-click header pill, toast notification, and manual **Check now** button in **Settings → About**).
   - **Saved Custom Presets:** Save your own EQ, DSP, clipping mode, and Mic Boost (`0 → +48 dB`) combinations by name in the **`FX`** tab, reload in 1 click, update by saving the same name, or delete anytime.
   - **Custom & Embedded Cover Images on Cards:** Automatically extracts embedded artwork from **MP3 (ID3v2 `APIC`)**, **FLAC (`PICTURE`)**, and **M4A/MP4 (`covr`)** files, plus manual `PNG`/`JPG`/`BMP`/`GIF`/`TGA` images via right-click → **Set Cover Image...** or drag-and-drop — rendered with smooth fade-in, subtle hover zoom, center-crop, and readable gradient scrim.
   - **Arabic Shaping & BiDi Support:** Pure C++20 Arabic contextual shaping (connected letters + Lam-Alef ligatures) and RTL visual reordering with merged Arabic fonts.
@@ -91,6 +93,12 @@ The standalone executable will be generated at `build\BoomDeck.exe`.
 - [miniaudio](https://github.com/mackron/miniaudio) (Public Domain / MIT-0)
 - [stb](https://github.com/nothings/stb) — `stb_vorbis` & `stb_image` (Public Domain / MIT)
 - [nlohmann/json](https://github.com/nlohmann/json) (MIT)
+
+---
+
+## Creator
+
+Created by **[BuilderH7X](https://github.com/BuilderH7X)**.
 
 ---
 

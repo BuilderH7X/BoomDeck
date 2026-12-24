@@ -25,7 +25,6 @@ public:
 private:
     ImFont* m_fontMain = nullptr;
     ImFont* m_fontBold = nullptr;
-    ImFont* m_fontCard = nullptr;
     ImFont* m_fontTitle = nullptr;
     ImFont* m_fontBig = nullptr;
     ImFont* m_fontSmall = nullptr;

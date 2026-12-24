@@ -214,7 +214,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     int winH = 840;
     int scrW = GetSystemMetrics(SM_CXSCREEN);
     int scrH = GetSystemMetrics(SM_CYSCREEN);
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"BOOMDECK v1.3.1 — VFX Bass-Boosted Soundpad",
+    std::string verUtf8 = bd::kAppVersion;
+    std::wstring titleW = L"BOOMDECK v" + std::wstring(verUtf8.begin(), verUtf8.end()) + L" — VFX Bass-Boosted Soundpad";
+    HWND hwnd = CreateWindowW(wc.lpszClassName, titleW.c_str(),
                               WS_OVERLAPPEDWINDOW,
                               (scrW - winW) / 2, (scrH - winH) / 2, winW, winH,
                               nullptr, nullptr, hInstance, nullptr);

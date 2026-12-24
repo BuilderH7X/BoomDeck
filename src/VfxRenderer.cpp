@@ -180,13 +180,13 @@ bool VfxRenderer::initialize(ID3D11Device* device, ID3D11DeviceContext* /*contex
     ID3DBlob* errBlob = nullptr;
 
     HRESULT hr = D3DCompile(kVfxShaderSource, strlen(kVfxShaderSource), "BoomDeckVfx.hlsl",
-                            nullptr, nullptr, "VSMain", "vs_5_0", 0, 0, &vsBlob, &errBlob);
+                            nullptr, nullptr, "VSMain", "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &vsBlob, &errBlob);
     if (FAILED(hr)) {
         if (errBlob) errBlob->Release();
         return false;
     }
     hr = D3DCompile(kVfxShaderSource, strlen(kVfxShaderSource), "BoomDeckVfx.hlsl",
-                    nullptr, nullptr, "PSMain", "ps_5_0", 0, 0, &psBlob, &errBlob);
+                    nullptr, nullptr, "PSMain", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &psBlob, &errBlob);
     if (FAILED(hr)) {
         if (vsBlob) vsBlob->Release();
         if (errBlob) errBlob->Release();

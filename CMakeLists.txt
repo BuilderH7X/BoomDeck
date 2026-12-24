@@ -43,6 +43,7 @@ set(APP_SOURCES
     src/CoverArt.cpp
     src/AppState.cpp
     src/UiRenderer.cpp
+    src/UpdateChecker.cpp
     assets/boomdeck.rc
 )
 
@@ -74,6 +75,7 @@ target_link_libraries(BoomDeck PRIVATE
     mfplat
     mfreadwrite
     mfuuid
+    winhttp
 )
 
 set_target_properties(BoomDeck PROPERTIES

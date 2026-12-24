@@ -4,10 +4,14 @@
 #include "AudioEngine.h"
 #include "VfxRenderer.h"
 #include "ImageCache.h"
+#include "UpdateChecker.h"
 #include <string>
 #include <vector>
 #include <deque>
 #include <cstdint>
+#include <thread>
+#include <mutex>
+#include <atomic>
 
 struct HWND__;
 typedef HWND__* HWND;
@@ -17,6 +21,7 @@ namespace bd {
 class AppState {
 public:
     AppState(AudioEngine& audio, VfxRenderer& vfx);
+    ~AppState();
 
     void initialize(const std::string& appDir);
     void save();
@@ -46,6 +51,12 @@ public:
     void playNext(bool fromAutoEnd = false);
     void playPrev();
     void stopAll();
+    void togglePauseResume();
+    void toggleMuteMic();
+    void toggleVoiceFx();
+    void toggleMemeBass();
+    void markKeyHeld(int vk);
+    static int CapturePressedVk();
 
     // Presets
     void applyPreset(FxPresetId id, bool triggerVfx = true);
@@ -90,6 +101,16 @@ public:
     SortMode sortMode = SortMode::CustomOrder;
     bool favoritesOnly = false;
     bool globalHotkeysEnabled = true;
+    bool checkUpdatesOnStartup = true;
+    bool updateAvailable = false;
+    bool updateDismissed = false;
+    int hkPauseResume = 0;
+    int hkStopAll = 0;
+    int hkNextSound = 0;
+    int hkPrevSound = 0;
+    int hkMuteMic = 0;
+    int hkToggleVoiceFx = 0;
+    int hkToggleMemeBass = 0;
     char searchQuery[128]{};
 
     // Modals & popups
@@ -100,6 +121,7 @@ public:
     bool showRenamePlaylistPopup = false;
     std::string editingSoundId;       // for hotkey/volume/tag modal
     bool awaitingHotkeyCapture = false;
+    std::string awaitingActionHotkeyId; // for Settings -> Keybindings capture
     bool dragOverlayActive = false;
 
     // Live runtime state
@@ -120,12 +142,15 @@ public:
     std::string findLocalVbCableInstaller() const;
     void launchVbCableInstaller();
     void openSoundsFolder();
+    void openUrl(const std::string& url);
+    void checkForUpdatesNow();
     const std::string& getAppDir() const { return m_appDir; }
     const std::string& getSoundsDir() const { return m_soundsDir; }
 
     AudioEngine& audio;
     VfxRenderer& vfx;
     ImageCache images;
+    UpdateChecker updater;
 
 private:
     std::string m_appDir;
@@ -138,7 +163,21 @@ private:
     uint64_t m_idCounter = 1;
     std::string nextId(const char* prefix);
     void checkGlobalHotkeys();
+    void drainBgScanResults();
     bool m_prevKeyState[256]{};
+    bool m_updateNotified = false;
+
+    struct BgScanResult {
+        std::string soundId;
+        double durationSec = 0.0;
+        std::vector<float> waveform;
+        bool hasWaveform = false;
+        std::string imagePath;
+    };
+    std::atomic<bool> m_stopBgThread{false};
+    std::thread m_bgScanThread;
+    std::mutex m_bgResultsMutex;
+    std::vector<BgScanResult> m_bgResults;
 };
 
 } // namespace bd

@@ -9,6 +9,8 @@
 
 namespace bd {
 
+inline constexpr const char* kAppVersion = "1.4.0";
+
 constexpr int kSampleRate = 48000;
 constexpr int kChannels = 2;
 constexpr int kFftSize = 1024;
@@ -249,22 +251,52 @@ inline std::string FormatDurationPrecise(double sec) {
 inline const char* VkToShortName(int vk) {
     if (vk == 0) return "";
     switch (vk) {
-        case 0x70: return "F1";  case 0x71: return "F2";  case 0x72: return "F3";
-        case 0x73: return "F4";  case 0x74: return "F5";  case 0x75: return "F6";
-        case 0x76: return "F7";  case 0x77: return "F8";  case 0x78: return "F9";
-        case 0x79: return "F10"; case 0x7A: return "F11"; case 0x7B: return "F12";
-        case 0x60: return "N0";  case 0x61: return "N1";  case 0x62: return "N2";
-        case 0x63: return "N3";  case 0x64: return "N4";  case 0x65: return "N5";
-        case 0x66: return "N6";  case 0x67: return "N7";  case 0x68: return "N8";
-        case 0x69: return "N9";
+        case 0x05: return "X1";
+        case 0x06: return "X2";
+        case 0x08: return "Bksp";
+        case 0x09: return "Tab";
+        case 0x0D: return "Enter";
+        case 0x13: return "Pause";
+        case 0x14: return "Caps";
+        case 0x20: return "Space";
+        case 0x21: return "PgUp";
+        case 0x22: return "PgDn";
+        case 0x23: return "End";
+        case 0x24: return "Home";
+        case 0x25: return "Left";
+        case 0x26: return "Up";
+        case 0x27: return "Right";
+        case 0x28: return "Down";
+        case 0x2C: return "PrtSc";
+        case 0x2D: return "Ins";
+        case 0x2E: return "Del";
+        case 0x60: return "Num0";  case 0x61: return "Num1";  case 0x62: return "Num2";
+        case 0x63: return "Num3";  case 0x64: return "Num4";  case 0x65: return "Num5";
+        case 0x66: return "Num6";  case 0x67: return "Num7";  case 0x68: return "Num8";
+        case 0x69: return "Num9";
+        case 0x6A: return "Num*";  case 0x6B: return "Num+";  case 0x6C: return "NumSep";
+        case 0x6D: return "Num-";  case 0x6E: return "Num.";  case 0x6F: return "Num/";
+        case 0x70: return "F1";    case 0x71: return "F2";    case 0x72: return "F3";
+        case 0x73: return "F4";    case 0x74: return "F5";    case 0x75: return "F6";
+        case 0x76: return "F7";    case 0x77: return "F8";    case 0x78: return "F9";
+        case 0x79: return "F10";   case 0x7A: return "F11";   case 0x7B: return "F12";
+        case 0x7C: return "F13";   case 0x7D: return "F14";   case 0x7E: return "F15";
+        case 0x7F: return "F16";   case 0x80: return "F17";   case 0x81: return "F18";
+        case 0x82: return "F19";   case 0x83: return "F20";   case 0x84: return "F21";
+        case 0x85: return "F22";   case 0x86: return "F23";   case 0x87: return "F24";
+        case 0x90: return "NumLk";
+        case 0x91: return "ScrLk";
+        case 0xA0: return "LShift"; case 0xA1: return "RShift";
+        case 0xA2: return "LCtrl";  case 0xA3: return "RCtrl";
+        case 0xA4: return "LAlt";   case 0xA5: return "RAlt";
+        case 0xBA: return ";";     case 0xBB: return "=";     case 0xBC: return ",";
+        case 0xBD: return "-";     case 0xBE: return ".";     case 0xBF: return "/";
+        case 0xC0: return "`";     case 0xDB: return "[";     case 0xDC: return "\\";
+        case 0xDD: return "]";     case 0xDE: return "'";
         default: break;
     }
     static char buf[8];
-    if (vk >= 'A' && vk <= 'Z') {
-        snprintf(buf, sizeof(buf), "%c", vk);
-        return buf;
-    }
-    if (vk >= '0' && vk <= '9') {
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) {
         snprintf(buf, sizeof(buf), "%c", vk);
         return buf;
     }

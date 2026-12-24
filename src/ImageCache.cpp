@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -71,9 +72,45 @@ const CachedImage* ImageCache::get(const std::string& path) {
         return nullptr;
     }
 
+    // Downsample oversized cover art to max 512px to keep VRAM/RAM lean
+    constexpr int kMaxCoverDim = 512;
+    const unsigned char* uploadPtr = pixels;
+    int uploadW = w;
+    int uploadH = h;
+    std::vector<unsigned char> resized;
+    if (w > kMaxCoverDim || h > kMaxCoverDim) {
+        float scale = static_cast<float>(kMaxCoverDim) / static_cast<float>(std::max(w, h));
+        uploadW = std::max(1, static_cast<int>(w * scale));
+        uploadH = std::max(1, static_cast<int>(h * scale));
+        resized.resize(static_cast<size_t>(uploadW) * uploadH * 4);
+        for (int dy = 0; dy < uploadH; ++dy) {
+            float sy = (dy + 0.5f) * static_cast<float>(h) / static_cast<float>(uploadH) - 0.5f;
+            int y0 = std::clamp(static_cast<int>(sy), 0, h - 1);
+            int y1 = std::min(y0 + 1, h - 1);
+            float fy = std::clamp(sy - y0, 0.f, 1.f);
+            for (int dx = 0; dx < uploadW; ++dx) {
+                float sx = (dx + 0.5f) * static_cast<float>(w) / static_cast<float>(uploadW) - 0.5f;
+                int x0 = std::clamp(static_cast<int>(sx), 0, w - 1);
+                int x1 = std::min(x0 + 1, w - 1);
+                float fx = std::clamp(sx - x0, 0.f, 1.f);
+                const unsigned char* p00 = pixels + (static_cast<size_t>(y0) * w + x0) * 4;
+                const unsigned char* p10 = pixels + (static_cast<size_t>(y0) * w + x1) * 4;
+                const unsigned char* p01 = pixels + (static_cast<size_t>(y1) * w + x0) * 4;
+                const unsigned char* p11 = pixels + (static_cast<size_t>(y1) * w + x1) * 4;
+                unsigned char* dst = resized.data() + (static_cast<size_t>(dy) * uploadW + dx) * 4;
+                for (int c = 0; c < 4; ++c) {
+                    float top = p00[c] + (p10[c] - p00[c]) * fx;
+                    float bot = p01[c] + (p11[c] - p01[c]) * fx;
+                    dst[c] = static_cast<unsigned char>(std::clamp(top + (bot - top) * fy + 0.5f, 0.f, 255.f));
+                }
+            }
+        }
+        uploadPtr = resized.data();
+    }
+
     D3D11_TEXTURE2D_DESC desc{};
-    desc.Width = static_cast<UINT>(w);
-    desc.Height = static_cast<UINT>(h);
+    desc.Width = static_cast<UINT>(uploadW);
+    desc.Height = static_cast<UINT>(uploadH);
     desc.MipLevels = 1;
     desc.ArraySize = 1;
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -82,12 +119,13 @@ const CachedImage* ImageCache::get(const std::string& path) {
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
     D3D11_SUBRESOURCE_DATA initData{};
-    initData.pSysMem = pixels;
-    initData.SysMemPitch = static_cast<UINT>(w * 4);
+    initData.pSysMem = uploadPtr;
+    initData.SysMemPitch = static_cast<UINT>(uploadW * 4);
 
     ID3D11Texture2D* tex = nullptr;
     HRESULT hr = m_device->CreateTexture2D(&desc, &initData, &tex);
     stbi_image_free(pixels);
+    resized.clear();
 
     if (FAILED(hr) || !tex) {
         entry.failed = true;
@@ -111,8 +149,8 @@ const CachedImage* ImageCache::get(const std::string& path) {
     }
 
     entry.srv = srv;
-    entry.width = w;
-    entry.height = h;
+    entry.width = uploadW;
+    entry.height = uploadH;
     entry.failed = false;
     auto [insIt, ok] = m_cache.emplace(path, entry);
     return &insIt->second;

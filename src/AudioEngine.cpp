@@ -519,8 +519,16 @@ static bool DecodeWithMediaFoundation(const std::wstring& pathW, std::vector<flo
 std::shared_ptr<DecodedClip> AudioEngine::loadClip(const std::string& path) {
     {
         std::lock_guard<std::mutex> lock(m_cacheMutex);
-        for (const auto& c : m_clipCache) {
-            if (c->filePath == path) return c;
+        for (size_t i = 0; i < m_clipCache.size(); ++i) {
+            if (m_clipCache[i]->filePath == path) {
+                auto hit = m_clipCache[i];
+                // Move hit to back (MRU)
+                if (i + 1 < m_clipCache.size()) {
+                    m_clipCache.erase(m_clipCache.begin() + static_cast<ptrdiff_t>(i));
+                    m_clipCache.push_back(hit);
+                }
+                return hit;
+            }
         }
     }
 
@@ -549,6 +557,7 @@ std::shared_ptr<DecodedClip> AudioEngine::loadClip(const std::string& path) {
         DecodeWithMediaFoundation(pathW, clip->pcm);
     }
 
+    clip->pcm.shrink_to_fit();
     clip->frameCount = clip->pcm.size() / kChannels;
     clip->durationSec = static_cast<double>(clip->frameCount) / kSampleRate;
 
@@ -557,9 +566,17 @@ std::shared_ptr<DecodedClip> AudioEngine::loadClip(const std::string& path) {
         return nullptr;
     }
 
-    {
+    // Byte-budget LRU cache (48 MB max) so huge tracks never balloon RAM
+    constexpr size_t kMaxClipCacheBytes = 48ULL * 1024ULL * 1024ULL;
+    size_t clipBytes = clip->pcm.size() * sizeof(float);
+    if (clipBytes <= kMaxClipCacheBytes) {
         std::lock_guard<std::mutex> lock(m_cacheMutex);
-        if (m_clipCache.size() > 40) {
+        size_t totalBytes = clipBytes;
+        for (const auto& c : m_clipCache) {
+            totalBytes += c->pcm.size() * sizeof(float);
+        }
+        while (!m_clipCache.empty() && totalBytes > kMaxClipCacheBytes) {
+            totalBytes -= m_clipCache.front()->pcm.size() * sizeof(float);
             m_clipCache.erase(m_clipCache.begin());
         }
         m_clipCache.push_back(clip);
@@ -1046,9 +1063,9 @@ void AudioEngine::onMicOutputCallback(float* output, uint32_t frameCount) {
     if (passReal) {
         // Prevent clock-drift buildup between hardware mic and VB-CABLE
         size_t avail = m_realMicRing.available();
-        if (avail > 16384) {
+        if (avail > 8192) {
             float dropBuf[2048];
-            size_t toDrop = avail - 4096;
+            size_t toDrop = avail - 2048;
             while (toDrop > 0) {
                 size_t chunk = std::min<size_t>(toDrop, 2048);
                 if (m_realMicRing.read(dropBuf, chunk) == 0) break;
