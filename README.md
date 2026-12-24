@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="BOOMDECK v1.2 Screenshot" width="900" />
+  <img src="assets/screenshot.png" alt="BOOMDECK v1.3 Screenshot" width="900" />
 </p>
 
 ---
@@ -32,7 +32,9 @@
 - **Organized Tabbed UI (`Soundboard` | `FX` | `Stats` | `Settings`)**
   - **Soundboard:** Multiple playlists, drag-and-drop import, waveform seek bar, Loop (`Off / 1 / All`), Shuffle, Search, Grid/List view, **Overlap / Single** mode (*stop previous sound when playing a new one*), and global hotkeys (`F1–F12` or custom keys).
   - **Saved Custom Presets:** Save your own EQ, DSP, clipping mode, and Mic Boost (`0 → +48 dB`) combinations by name in the **`FX`** tab, reload in 1 click, update by saving the same name, or delete anytime.
-  - **Custom Cover Images on Cards:** Attach `PNG`, `JPG`, `BMP`, `GIF`, or `TGA` artwork via right-click → **Set Cover Image...** or drag-and-drop (auto center-cropped with readable gradient scrim).
+  - **Custom & Embedded Cover Images on Cards:** Automatically extracts embedded artwork from **MP3 (ID3v2 `APIC`)**, **FLAC (`PICTURE`)**, and **M4A/MP4 (`covr`)** files, plus manual `PNG`/`JPG`/`BMP`/`GIF`/`TGA` images via right-click → **Set Cover Image...** or drag-and-drop — rendered with smooth fade-in, subtle hover zoom, center-crop, and readable gradient scrim.
+  - **Arabic Shaping & BiDi Support:** Pure C++20 Arabic contextual shaping (connected letters + Lam-Alef ligatures) and RTL visual reordering with merged Arabic fonts.
+  - **Smooth Tab Transitions:** Gliding active nav indicator and cubic ease-out fade + slide transitions across `Soundboard`, `FX & Presets`, `Stats`, and `Settings`.
   - **Broad Format Support:** `WAV`, `MP3`, `FLAC`, `OGG` via `miniaudio` + **`M4A`, `AAC`, `WMA`, `MP4`, `MOV`, `OPUS`, `WEBM`** via Windows Media Foundation (full Unicode filename support).
   - **Starter Meme Sound Pack:** Synthesizes 8 playable WAV sounds (`F1–F8`: Vine Boom, MLG Airhorn, 808 Bass Drop, Bruhh Wobble, Laser Zap, Arcade Coin, Dramatic Hit, Neon Bass Beat) on first launch if `sounds/` is empty.
   - **Stats Dashboard:** Total sounds, total plays, bass-boosted plays, time played, peak dB ever hit, highest combo, and Top-5 leaderboard.

@@ -1,5 +1,6 @@
 #include "AppState.h"
 #include "SoundSynth.h"
+#include "CoverArt.h"
 #include "json.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -91,7 +92,9 @@ void AppState::initialize(const std::string& appDir) {
                  GetThemePalette(theme).primary, 4.5f);
         save();
     } else {
-        // Probe waveforms for any existing sounds
+        // Probe waveforms & auto-extract embedded cover art for existing sounds
+        std::string coversDir = (fs::path(m_appDir) / "covers").string();
+        bool foundArt = false;
         for (auto& pl : m_playlists) {
             for (auto& s : pl.sounds) {
                 std::error_code ec;
@@ -101,8 +104,16 @@ void AppState::initialize(const std::string& appDir) {
                     if (dur > 0.0) s.durationSec = dur;
                     s.waveformLoaded = true;
                 }
+                if (s.imagePath.empty() && fs::exists(fs::path(Utf8ToWideLocal(s.filePath)), ec)) {
+                    std::string extracted = ExtractEmbeddedCoverArt(s.filePath, coversDir, s.id);
+                    if (!extracted.empty()) {
+                        s.imagePath = extracted;
+                        foundArt = true;
+                    }
+                }
             }
         }
+        if (foundArt) save();
     }
 }
 
@@ -551,6 +562,13 @@ bool AppState::addSoundFile(const std::string& path, bool silent) {
         return false;
     }
     item.waveformLoaded = true;
+
+    // Auto-extract embedded cover art (MP3 ID3v2 APIC / FLAC PICTURE / M4A covr)
+    std::string coversDir = (fs::path(m_appDir) / "covers").string();
+    std::string extractedCover = ExtractEmbeddedCoverArt(item.filePath, coversDir, item.id);
+    if (!extractedCover.empty()) {
+        item.imagePath = extractedCover;
+    }
 
     pl->sounds.push_back(std::move(item));
     dirtySave = true; saveCooldown = 0.25f;

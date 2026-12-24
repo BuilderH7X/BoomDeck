@@ -19,6 +19,7 @@ build.ninja
 # Runtime user data & generated audio
 boomdeck_data.json
 sounds/
+covers/
 *.log
 
 # External proprietary driver installer (users download directly from vb-audio.com)

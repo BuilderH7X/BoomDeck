@@ -40,6 +40,7 @@ set(APP_SOURCES
     src/SoundSynth.cpp
     src/VfxRenderer.cpp
     src/ImageCache.cpp
+    src/CoverArt.cpp
     src/AppState.cpp
     src/UiRenderer.cpp
     assets/boomdeck.rc

@@ -32,6 +32,10 @@ private:
     ImFont* m_fontMono = nullptr;
 
     AppTab m_activeTab = AppTab::Soundboard;
+    AppTab m_prevTab = AppTab::Soundboard;
+    float m_tabTrans = 1.0f;       // 0 -> 1 smooth fade + slide-in on tab switch
+    float m_navPillY = 0.0f;       // animated gliding active indicator in left rail
+    bool  m_navPillInit = false;
     bool m_confirmResetStats = false;
 
     void applyImGuiColors(const ThemePalette& p);

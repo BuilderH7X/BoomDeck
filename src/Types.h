@@ -150,6 +150,7 @@ struct SoundItem {
     // Runtime-only animation state
     float hoverAnim = 0.0f;
     float pressFlash = 0.0f;
+    float coverFade = 0.0f;
 };
 
 struct Playlist {

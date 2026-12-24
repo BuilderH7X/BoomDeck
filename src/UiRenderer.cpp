@@ -1,4 +1,5 @@
 #include "UiRenderer.h"
+#include "ArabicText.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <algorithm>
@@ -43,19 +44,35 @@ void UiRenderer::setupStyleAndFonts() {
     cfg.RasterizerDensity = 1.0f;
     cfg.RasterizerMultiply = 1.04f; // subtly crisper bright glyphs on dark glass
 
-    // Add exact integer sizes so fonts NEVER get resampled or pixelated!
-    auto loadIfExists = [&](const char* path, float sizePx) -> ImFont* {
-        if (fs::exists(path)) return io.Fonts->AddFontFromFileTTF(path, std::floor(sizePx), &cfg);
-        return nullptr;
+    // Arabic + Presentation Forms A & B glyph ranges for connected Arabic shaping!
+    static const ImWchar kArabicRanges[] = {
+        0x0600, 0x06FF,
+        0x0750, 0x077F,
+        0xFB50, 0xFDFF,
+        0xFE70, 0xFEFF,
+        0
     };
 
-    m_fontMain  = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  16.0f);
-    m_fontBold  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 15.0f);
-    m_fontCard  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 16.0f);
-    m_fontTitle = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 22.0f);
-    m_fontBig   = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 28.0f);
-    m_fontSmall = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  13.0f);
-    m_fontMono  = loadIfExists("C:\\Windows\\Fonts\\consolab.ttf", 13.0f);
+    // Add exact integer sizes + merge Arabic glyphs so fonts NEVER get resampled or pixelated!
+    auto loadIfExists = [&](const char* path, float sizePx, bool mergeArabic = true) -> ImFont* {
+        if (!fs::exists(path)) return nullptr;
+        ImFont* f = io.Fonts->AddFontFromFileTTF(path, std::floor(sizePx), &cfg);
+        if (f && mergeArabic) {
+            ImFontConfig mergeCfg = cfg;
+            mergeCfg.MergeMode = true;
+            const char* arabicPath = fs::exists("C:\\Windows\\Fonts\\segoeui.ttf") ? "C:\\Windows\\Fonts\\segoeui.ttf" : path;
+            io.Fonts->AddFontFromFileTTF(arabicPath, std::floor(sizePx), &mergeCfg, kArabicRanges);
+        }
+        return f;
+    };
+
+    m_fontMain  = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  16.0f, true);
+    m_fontBold  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 15.0f, true);
+    m_fontCard  = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 16.0f, true);
+    m_fontTitle = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 22.0f, true);
+    m_fontBig   = loadIfExists("C:\\Windows\\Fonts\\segoeuib.ttf", 28.0f, false);
+    m_fontSmall = loadIfExists("C:\\Windows\\Fonts\\segoeui.ttf",  13.0f, true);
+    m_fontMono  = loadIfExists("C:\\Windows\\Fonts\\consolab.ttf", 13.0f, false);
 
     if (!m_fontMain)  m_fontMain  = io.Fonts->AddFontDefault();
     if (!m_fontBold)  m_fontBold  = m_fontMain;
@@ -124,8 +141,8 @@ bool UiRenderer::drawNavItem(const char* id, const char* label, const Color4& ac
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     if (active) {
-        dl->AddRectFilled(p0, p1, U32(accent, 0.16f), 10.f);
-        dl->AddRectFilled(ImVec2(p0.x + 2, p0.y + 8), ImVec2(p0.x + 5, p1.y - 8), U32(accent, 0.95f), 2.f);
+        // Active glow/bar is drawn smoothly via gliding m_navPillY indicator in renderLeftRail!
+        dl->AddRectFilled(p0, p1, U32(accent, 0.08f), 10.f);
     } else if (hov) {
         dl->AddRectFilled(p0, p1, IM_COL32(255, 255, 255, 14), 10.f);
     }
@@ -268,12 +285,24 @@ void UiRenderer::render(AppState& s, HWND hwnd, float width, float height) {
 
     ImGui::SameLine(0.f, 0.f);
 
-    // Right main content area (header + active tab)
+    // Smooth tab transition timer (triggers whenever active tab changes!)
+    float dt = ImGui::GetIO().DeltaTime;
+    if (m_activeTab != m_prevTab) {
+        m_prevTab = m_activeTab;
+        m_tabTrans = 0.0f;
+    }
+    m_tabTrans = std::min(1.0f, m_tabTrans + dt * 5.2f);
+    float ease = 1.0f - std::pow(1.0f - m_tabTrans, 3.0f); // snappy cubic ease-out
+
+    // Right main content area (header + smoothly transitioning active tab)
     ImGui::BeginGroup();
     renderHeader(s, mainAreaW);
     float contentH = std::max(200.f, upperH - 54.f);
+    float slideOffset = (1.0f - ease) * 16.0f;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20, 12));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, std::clamp(ease, 0.05f, 1.0f));
     ImGui::BeginChild("##MainContent", ImVec2(mainAreaW, contentH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoBackground);
+    if (slideOffset > 0.25f) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + slideOffset);
     float innerW = ImGui::GetContentRegionAvail().x;
     float innerH = ImGui::GetContentRegionAvail().y;
     switch (m_activeTab) {
@@ -283,7 +312,7 @@ void UiRenderer::render(AppState& s, HWND hwnd, float width, float height) {
         case AppTab::Settings:   renderSettingsView(s, innerW, innerH); break;
     }
     ImGui::EndChild();
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     ImGui::EndGroup();
 
     // Full-width sleek bottom audio dock
@@ -330,8 +359,23 @@ void UiRenderer::renderLeftRail(AppState& s, HWND hwnd, float width, float heigh
 
     ImGui::Dummy(ImVec2(0, 12));
 
-    // Clean vertical navigation
+    // Clean vertical navigation with gliding active pill indicator!
     bool micReady = s.audio.isMicOutputActive();
+    float navStartY = ImGui::GetCursorScreenPos().y;
+    float navLeftX = ImGui::GetCursorScreenPos().x;
+    float navItemW = ImGui::GetContentRegionAvail().x;
+    float navStep = 40.f; // 36px item + 4px spacing
+    float targetPillY = navStartY + static_cast<int>(m_activeTab) * navStep;
+    if (!m_navPillInit) { m_navPillY = targetPillY; m_navPillInit = true; }
+    m_navPillY += (targetPillY - m_navPillY) * std::min(1.f, ImGui::GetIO().DeltaTime * 16.f);
+
+    Color4 navCol = (m_activeTab == AppTab::Fx) ? pal.accent
+                  : (m_activeTab == AppTab::Stats) ? pal.secondary : pal.primary;
+    dl->AddRectFilled(ImVec2(navLeftX, m_navPillY), ImVec2(navLeftX + navItemW, m_navPillY + 36.f),
+                      U32(navCol, 0.16f), 10.f);
+    dl->AddRectFilled(ImVec2(navLeftX + 2, m_navPillY + 8), ImVec2(navLeftX + 5, m_navPillY + 28),
+                      U32(navCol, 0.96f), 2.f);
+
     if (drawNavItem("nSb",  "Soundboard",   pal.primary,   m_activeTab == AppTab::Soundboard)) m_activeTab = AppTab::Soundboard;
     if (drawNavItem("nFx",  "FX & Presets", pal.accent,    m_activeTab == AppTab::Fx))         m_activeTab = AppTab::Fx;
     if (drawNavItem("nSt",  "Stats",        pal.secondary, m_activeTab == AppTab::Stats))      m_activeTab = AppTab::Stats;
@@ -385,11 +429,12 @@ void UiRenderer::renderLeftRail(AppState& s, HWND hwnd, float width, float heigh
         char cnt[16];
         snprintf(cnt, sizeof(cnt), "%zu", pl.sounds.size());
         ImFont* plFont = sel ? m_fontBold : m_fontMain;
+        std::string shapedPl = ShapeArabicForImGui(pl.name);
         ImVec2 csz = m_fontSmall->CalcTextSizeA(m_fontSmall->LegacySize, FLT_MAX, 0.f, cnt);
         ImVec4 clip(rp.x + 10.f, rp.y, rp.x + rsz.x - csz.x - 16.f, rp.y + rsz.y);
         dl->AddText(plFont, plFont->LegacySize, Snap(rp.x + 12.f, rp.y + 7.f),
                     sel ? IM_COL32(255, 255, 255, 255) : IM_COL32(202, 210, 232, 230),
-                    pl.name.c_str(), nullptr, 0.f, &clip);
+                    shapedPl.c_str(), nullptr, 0.f, &clip);
         dl->AddText(m_fontSmall, m_fontSmall->LegacySize, Snap(rp.x + rsz.x - csz.x - 10.f, rp.y + 8.f),
                     sel ? U32(pal.primary) : IM_COL32(150, 160, 188, 195), cnt);
         if (clk) {
@@ -432,7 +477,7 @@ void UiRenderer::renderHeader(AppState& s, float width) {
         switch (m_activeTab) {
             case AppTab::Soundboard:
                 if (auto* pl = s.getActivePlaylist()) {
-                    heading = pl->name;
+                    heading = ShapeArabicForImGui(pl->name);
                     sub = std::to_string(pl->sounds.size()) + " sounds  ·  " +
                           FormatDuration(s.getPlaylistTotalDuration()) + "  ·  " +
                           std::to_string(s.getPlaylistTotalPlays()) + " plays";
@@ -590,7 +635,8 @@ void UiRenderer::renderHeroVisualizer(AppState& s, float width) {
 
     // Track title + optional active preset chip
     float tx = p0.x + 114.f;
-    std::string title = s.playback.activeTitle.empty() ? "Ready — click any sound or press F1–F8" : s.playback.activeTitle;
+    std::string rawTitle = s.playback.activeTitle.empty() ? "Ready — click any sound or press F1–F8" : s.playback.activeTitle;
+    std::string title = ShapeArabicForImGui(rawTitle);
     dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(tx, p0.y + 12.f), U32(pal.textMain), title.c_str());
 
     FxSettings fx = s.audio.getFxSettings();
@@ -781,17 +827,27 @@ void UiRenderer::renderSoundGrid(AppState& s, HWND hwnd, float availH) {
         // Clean borderless translucent card
         dl->AddRectFilled(c0, c1, IM_COL32(18, 20, 34, hov ? 220 : 182), 14.f);
 
-        // Optional cover image with object-fit: cover + soft scrim
+        // Smooth cover image fade-in + subtle hover zoom (object-fit: cover + gradient scrim!)
         const CachedImage* img = s.images.get(item.imagePath);
         if (img && img->srv) {
+            item.coverFade = std::min(1.0f, item.coverFade + dt * 3.8f);
             float u0, v0, u1, v1;
             ImageCache::computeCoverUV(img->width, img->height, c1.x - c0.x, c1.y - c0.y, u0, v0, u1, v1);
+            // Subtle smooth zoom on hover / active bass punch
+            float zoom = 1.0f + item.hoverAnim * 0.08f + (isActive ? s.meters.bassEnergy * 0.04f : 0.f);
+            float um = 0.5f * (u0 + u1), vm = 0.5f * (v0 + v1);
+            float hu = 0.5f * (u1 - u0) / zoom, hv = 0.5f * (v1 - v0) / zoom;
+            int imgA = static_cast<int>(item.coverFade * (hov ? 255.f : 230.f));
             dl->AddImageRounded((ImTextureID)(intptr_t)img->srv, c0, c1,
-                                ImVec2(u0, v0), ImVec2(u1, v1),
-                                IM_COL32(255, 255, 255, hov ? 255 : 225), 14.f);
+                                ImVec2(um - hu, vm - hv), ImVec2(um + hu, vm + hv),
+                                IM_COL32(255, 255, 255, imgA), 14.f);
+            int scrimTop = static_cast<int>(item.coverFade * (hov ? 82.f : 115.f));
+            int scrimBot = static_cast<int>(item.coverFade * 222.f);
             dl->AddRectFilledMultiColor(c0, c1,
-                IM_COL32(6, 8, 18, 120), IM_COL32(6, 8, 18, 90),
-                IM_COL32(6, 8, 18, 220), IM_COL32(6, 8, 18, 220));
+                IM_COL32(6, 8, 18, scrimTop), IM_COL32(6, 8, 18, scrimTop),
+                IM_COL32(6, 8, 18, scrimBot), IM_COL32(6, 8, 18, scrimBot));
+        } else {
+            item.coverFade = 0.0f;
         }
 
         if (isActive && s.playback.durationSec > 0.01) {
@@ -805,11 +861,12 @@ void UiRenderer::renderSoundGrid(AppState& s, HWND hwnd, float availH) {
             dl->AddRect(c0, c1, U32(tagCol, isActive ? 0.85f : 0.42f), 14.f, 0, isActive ? 1.8f : 1.0f);
         }
 
+        std::string dispTitle = ShapeArabicForImGui(item.title);
         ImVec4 clip(c0.x + 24, c0.y + 10, c1.x - 14, c1.y - 32);
-        dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(c0.x + 26, c0.y + 15), IM_COL32(0, 0, 0, 175),
-                    item.title.c_str(), nullptr, cardW - 40.f, &clip);
+        dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(c0.x + 26, c0.y + 15), IM_COL32(0, 0, 0, 185),
+                    dispTitle.c_str(), nullptr, cardW - 40.f, &clip);
         dl->AddText(m_fontCard, m_fontCard->LegacySize, Snap(c0.x + 25, c0.y + 14), IM_COL32(252, 253, 255, 255),
-                    item.title.c_str(), nullptr, cardW - 40.f, &clip);
+                    dispTitle.c_str(), nullptr, cardW - 40.f, &clip);
 
         // Minimal footer: hotkey + duration + play count
         float metaY = c1.y - 25.f;
@@ -862,7 +919,8 @@ void UiRenderer::renderSoundList(AppState& s, HWND hwnd, float availH) {
 
             ImGui::TableNextColumn();
             if (isActive) ImGui::PushStyleColor(ImGuiCol_Text, V4(pal.primary));
-            if (ImGui::Selectable(item.title.c_str(), isActive, ImGuiSelectableFlags_SpanAllColumns, ImVec2(0, 30))) {
+            std::string rowLbl = ShapeArabicForImGui(item.title) + "##row";
+            if (ImGui::Selectable(rowLbl.c_str(), isActive, ImGuiSelectableFlags_SpanAllColumns, ImVec2(0, 30))) {
                 s.playSoundItem(item);
             }
             if (isActive) ImGui::PopStyleColor();
@@ -1129,7 +1187,7 @@ void UiRenderer::renderStatsView(AppState& s, float width, float height) {
         uint32_t maxP = (shown > 0 && sorted[0]->playCount > 0) ? sorted[0]->playCount : 1;
         float barW = ImGui::GetContentRegionAvail().x;
         for (int i = 0; i < shown; ++i) {
-            ImGui::Text("%d.  %s", i + 1, sorted[i]->title.c_str());
+            ImGui::Text("%d.  %s", i + 1, ShapeArabicForImGui(sorted[i]->title).c_str());
             char cnt[24]; snprintf(cnt, sizeof(cnt), "%u plays", sorted[i]->playCount);
             ImGui::SameLine(barW - ImGui::CalcTextSize(cnt).x);
             ImGui::TextDisabled("%s", cnt);
@@ -1384,7 +1442,7 @@ void UiRenderer::renderSettingsView(AppState& s, float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 12));
     ImGui::BeginChild("##SAbout", ImVec2(0, 60.f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
     ImGui::PushFont(m_fontSmall);
-    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.2.1");
+    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.3.0");
     ImGui::SameLine();
     ImGui::TextDisabled("  ·  Space = Play/Pause   ·   Esc = Stop   ·   Left/Right = Seek   ·   Right-click pad = Image / Hotkey / Edit");
     ImGui::TextDisabled("Audio: WAV, MP3, FLAC, OGG, M4A, AAC, WMA, MP4, OPUS, WEBM   ·   Images: PNG, JPG, BMP, GIF, TGA");
@@ -1648,7 +1706,8 @@ void UiRenderer::renderToasts(AppState& s, float width, float height) {
     for (int i = static_cast<int>(toasts.size()) - 1; i >= 0; --i) {
         const auto& t = toasts[i];
         float alpha = std::clamp(t.life / 0.45f, 0.f, 1.f);
-        ImVec2 tsz = m_fontBold->CalcTextSizeA(m_fontBold->LegacySize, maxToastW - 28.f, 0.f, t.text.c_str());
+        std::string shapedToast = ShapeArabicForImGui(t.text);
+        ImVec2 tsz = m_fontBold->CalcTextSizeA(m_fontBold->LegacySize, maxToastW - 28.f, 0.f, shapedToast.c_str());
         float bw = std::min(maxToastW, tsz.x + 28.f);
         float bh = tsz.y + 16.f;
         ImVec2 b0 = Snap(width - bw - 18.f, y - bh);
@@ -1656,7 +1715,7 @@ void UiRenderer::renderToasts(AppState& s, float width, float height) {
         dl->AddRectFilled(b0, b1, IM_COL32(12, 14, 26, static_cast<int>(alpha * 238)), 10.f);
         dl->AddRectFilled(b0, ImVec2(b0.x + 3.f, b1.y), U32(t.color, alpha), 10.f);
         dl->AddText(m_fontBold, m_fontBold->LegacySize, Snap(b0.x + 14.f, b0.y + 8.f),
-                    IM_COL32(255, 255, 255, static_cast<int>(alpha * 255)), t.text.c_str(), nullptr, maxToastW - 28.f);
+                    IM_COL32(255, 255, 255, static_cast<int>(alpha * 255)), shapedToast.c_str(), nullptr, maxToastW - 28.f);
         y -= (bh + 8.f);
     }
 }
