@@ -1442,7 +1442,7 @@ void UiRenderer::renderSettingsView(AppState& s, float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 12));
     ImGui::BeginChild("##SAbout", ImVec2(0, 60.f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
     ImGui::PushFont(m_fontSmall);
-    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.3.0");
+    ImGui::TextColored(V4(pal.textMain), "BOOMDECK v1.3.1");
     ImGui::SameLine();
     ImGui::TextDisabled("  ·  Space = Play/Pause   ·   Esc = Stop   ·   Left/Right = Seek   ·   Right-click pad = Image / Hotkey / Edit");
     ImGui::TextDisabled("Audio: WAV, MP3, FLAC, OGG, M4A, AAC, WMA, MP4, OPUS, WEBM   ·   Images: PNG, JPG, BMP, GIF, TGA");

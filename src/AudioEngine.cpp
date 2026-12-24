@@ -947,8 +947,9 @@ void AudioEngine::onSpeakerCallback(float* output, uint32_t frameCount) {
             sR += mvR;
         }
         if (std::fabs(sL) > 0.99f || std::fabs(sR) > 0.99f) spkClip = true;
-        sL = std::tanh(sL); // soft safety protection for user's ears
-        sR = std::tanh(sR);
+        // Transparent soft-knee ceiling instead of full-range tanh so audio stays full punch & LOUD!
+        sL = SoftCeiling(sL);
+        sR = SoftCeiling(sR);
 
         output[i * 2]     = sL;
         output[i * 2 + 1] = sR;

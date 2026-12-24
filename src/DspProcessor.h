@@ -314,17 +314,17 @@ public:
         if (fx.bandpass) {
             m_bpHigh.process(chL, chR);
             m_bpLow.process(chL, chR);
-            chL *= 1.45f;
-            chR *= 1.45f;
+            chL *= 1.65f;
+            chR *= 1.65f;
         }
 
-        // 4) Zero-DC Analog Drive / Overdrive (STRICTLY zero-bias so silence == 0.0000!)
+        // 4) Zero-DC Analog Drive / Overdrive (loudness-matched, zero bias!)
         if (fx.drive > 0.01f) {
             float effDrive = isLiveVoice ? (fx.drive * 0.42f) : fx.drive;
-            float k = 1.0f + effDrive * 16.0f;
-            float norm = 1.0f / std::max(0.1f, std::tanh(k * 0.5f + 0.5f));
-            chL = std::tanh(chL * k) * std::min(norm, 1.25f);
-            chR = std::tanh(chR * k) * std::min(norm, 1.25f);
+            float k = 1.0f + effDrive * 12.0f;
+            // Drive straight into tanh and scale close to full-scale 0.96f so distortion hits LOUD, not muffled!
+            chL = std::tanh(chL * k) * 0.96f;
+            chR = std::tanh(chR * k) * 0.96f;
         }
 
         // 5) Bitcrusher (Deep Fried!)
@@ -394,7 +394,7 @@ private:
     int m_holdSamples = 0;
 };
 
-// Apply Mic Boost gain (0..+48 dB) with selectable limiting/saturation/hard-clip
+// Apply Mic Boost gain (0..+48 dB) with fast, punchy, non-pumping limiting/saturation/hard-clip
 inline void ApplyBoostLimiter(float& chL, float& chR, float gainLin, BoostClipMode mode, float& limEnv) {
     chL *= gainLin;
     chR *= gainLin;
@@ -402,28 +402,39 @@ inline void ApplyBoostLimiter(float& chL, float& chR, float gainLin, BoostClipMo
     switch (mode) {
         case BoostClipMode::Limiter: {
             float peak = std::max(std::fabs(chL), std::fabs(chR));
-            if (peak > 0.92f) {
-                float target = 0.92f / peak;
-                limEnv = (target < limEnv) ? target : (limEnv * 0.997f + target * 0.003f);
+            if (peak > 0.98f) {
+                float target = 0.98f / peak;
+                limEnv = (target < limEnv) ? target : (limEnv * 0.990f + target * 0.010f);
             } else {
-                limEnv = limEnv * 0.9992f + 1.0f * 0.0008f;
+                // Fast ~35ms recovery prevents a single drum hit from ducking the whole track quiet!
+                limEnv = std::min(1.0f, limEnv * 0.994f + 1.0f * 0.006f);
             }
-            chL = std::clamp(chL * limEnv, -0.99f, 0.99f);
-            chR = std::clamp(chR * limEnv, -0.99f, 0.99f);
+            chL = std::clamp(chL * limEnv, -0.995f, 0.995f);
+            chR = std::clamp(chR * limEnv, -0.995f, 0.995f);
             break;
         }
         case BoostClipMode::Saturate: {
-            chL = std::tanh(chL * 1.15f) * 0.97f;
-            chR = std::tanh(chR * 1.15f) * 0.97f;
+            // Clean full-scale soft saturation (keeps punch loud right up to 0.99!)
+            chL = std::tanh(chL * 1.25f) * 0.99f;
+            chR = std::tanh(chR * 1.25f) * 0.99f;
             break;
         }
         case BoostClipMode::HardClip: {
-            // Iconic meme brickwall clip!
-            chL = std::clamp(chL, -0.98f, 0.98f);
-            chR = std::clamp(chR, -0.98f, 0.98f);
+            // Full-scale brickwall meme loudness!
+            chL = std::clamp(chL, -0.995f, 0.995f);
+            chR = std::clamp(chR, -0.995f, 0.995f);
             break;
         }
     }
+}
+
+// Transparent soft-knee output ceiling for speaker ears (keeps clean audio 100% loud without tanh dulling!)
+inline float SoftCeiling(float x) {
+    float a = std::fabs(x);
+    if (a <= 0.88f) return x;
+    float s = (x >= 0.f) ? 1.f : -1.f;
+    float excess = (a - 0.88f) / 0.12f;
+    return s * (0.88f + 0.115f * std::tanh(excess));
 }
 
 // In-place radix-2 Cooley-Tukey FFT

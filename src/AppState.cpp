@@ -781,13 +781,13 @@ FxSettings AppState::GetPresetSettings(FxPresetId id) {
             fx.clipMode  = BoostClipMode::Saturate;
             break;
         case FxPresetId::BassBoostedMeme:
-            // THE iconic loud funny bass-boosted meme sound!
-            fx.subBassDb   = 24.0f;
-            fx.bassDb      = 19.0f;
-            fx.midDb       = -5.5f;
-            fx.trebleDb    = 4.5f;
-            fx.subHarmonic = 1.15f;
-            fx.drive       = 0.68f;
+            // Loud, punchy, earth-shaking bass-boosted meme sound (keeps audible presence so it ACTUALLY hits loud!)
+            fx.subBassDb   = 20.0f;
+            fx.bassDb      = 17.5f;
+            fx.midDb       = 1.5f;
+            fx.trebleDb    = 6.5f;
+            fx.subHarmonic = 1.05f;
+            fx.drive       = 0.62f;
             fx.clipMode    = BoostClipMode::HardClip;
             break;
         case FxPresetId::DeepFried:
