@@ -288,6 +288,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
         }
 
         appState.update(dt);
+        if (appState.requestQuit) {
+            done = true;
+            break;
+        }
 
         // Render GPU background VFX shader first
         g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);

@@ -536,6 +536,10 @@ void AppState::update(float dt) {
             updateAvailable = false;
         }
     }
+    if (updater.installReady() && !requestQuit) {
+        save();
+        requestQuit = true;
+    }
 
     // Poll audio meters & FFT
     meters = audio.updateMetersAndFft(dt);

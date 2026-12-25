@@ -9,7 +9,7 @@
 
 namespace bd {
 
-inline constexpr const char* kAppVersion = "1.4.0";
+inline constexpr const char* kAppVersion = "1.5.0";
 
 constexpr int kSampleRate = 48000;
 constexpr int kChannels = 2;

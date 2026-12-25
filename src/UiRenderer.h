@@ -53,6 +53,7 @@ private:
     void renderSoundList(AppState& s, HWND hwnd, float availH);
 
     void renderVirtualCableModal(AppState& s);
+    void renderUpdateModal(AppState& s);
     void renderSoundEditModal(AppState& s, HWND hwnd);
     void renderPlaylistPopups(AppState& s);
     void renderToasts(AppState& s, float width, float height);

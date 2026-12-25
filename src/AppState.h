@@ -104,6 +104,8 @@ public:
     bool checkUpdatesOnStartup = true;
     bool updateAvailable = false;
     bool updateDismissed = false;
+    bool showUpdateModal = false;
+    bool requestQuit = false;
     int hkPauseResume = 0;
     int hkStopAll = 0;
     int hkNextSound = 0;

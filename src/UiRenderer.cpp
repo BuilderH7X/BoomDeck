@@ -320,6 +320,7 @@ void UiRenderer::render(AppState& s, HWND hwnd, float width, float height) {
     ImGui::PopStyleVar(2);
 
     renderVirtualCableModal(s);
+    renderUpdateModal(s);
     renderSoundEditModal(s, hwnd);
     renderPlaylistPopups(s);
     renderDragOverlay(s, width, height);
@@ -512,7 +513,7 @@ void UiRenderer::renderHeader(AppState& s, float width) {
             ImGui::SameLine(0, 12);
             ImGui::SetCursorPosY(std::max(0.f, ImGui::GetCursorPosY() - 3.f));
             if (drawPillButton("updHdr", uLbl.c_str(), ImVec2(uW, 24.f), pal.primary, true, pulse)) {
-                s.openUrl(s.updater.htmlUrl());
+                s.showUpdateModal = true;
             }
             ImGui::SameLine(0, 3);
             if (drawPillButton("updDis", "x", ImVec2(22.f, 24.f), pal.textDim, false, 0.f, true)) {
@@ -1531,8 +1532,13 @@ void UiRenderer::renderSettingsView(AppState& s, float width, float height) {
     }
     if (s.updateAvailable) {
         ImGui::SameLine(0, 6);
-        if (drawPillButton("dlUpd", "Download", ImVec2(86, 26), pal.primary, true)) {
-            s.openUrl(s.updater.htmlUrl());
+        if (drawPillButton("dlUpd", "Update", ImVec2(80, 26), pal.primary, true)) {
+            s.showUpdateModal = true;
+        }
+    } else if (s.updater.done() && !s.updater.releaseNotes().empty()) {
+        ImGui::SameLine(0, 6);
+        if (drawPillButton("wnBtn", "What's New", ImVec2(92, 26), pal.primary, false, 0.f, true)) {
+            s.showUpdateModal = true;
         }
     }
     ImGui::SameLine(0, 6);
@@ -1688,6 +1694,78 @@ void UiRenderer::renderVirtualCableModal(AppState& s) {
         if (ImGui::Button("Close", ImVec2(-1, 30))) { s.showVirtualCableModal = false; ImGui::CloseCurrentPopup(); }
         ImGui::EndPopup();
     }
+}
+
+void UiRenderer::renderUpdateModal(AppState& s) {
+    if (!s.showUpdateModal) return;
+    const ThemePalette& pal = s.vfx.getCurrentPalette();
+    const char* popTitle = s.updateAvailable ? "Update Available" : "What's New";
+    if (!ImGui::IsPopupOpen(popTitle)) ImGui::OpenPopup(popTitle);
+    ImGui::SetNextWindowSize(ImVec2(540, 380), ImGuiCond_Appearing);
+    bool open = true;
+    if (ImGui::BeginPopupModal(popTitle, &open, ImGuiWindowFlags_NoResize)) {
+        std::string tag = s.updater.latestTag();
+        ImGui::PushFont(m_fontBold);
+        if (s.updateAvailable) {
+            ImGui::TextColored(V4(pal.primary), "BOOMDECK %s is ready  (you have v%s)", tag.c_str(), kAppVersion);
+        } else {
+            ImGui::TextColored(V4(pal.primary), "BOOMDECK %s — Release Notes", tag.empty() ? kAppVersion : tag.c_str());
+        }
+        ImGui::PopFont();
+        ImGui::Spacing();
+
+        std::string notes = s.updater.releaseNotes();
+        if (notes.empty()) notes = "No release notes available.";
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.05f, 0.06f, 0.12f, 0.85f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 10));
+        ImGui::BeginChild("##UpdNotes", ImVec2(0, 224.f), ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::TextWrapped("%s", notes.c_str());
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+
+        if (s.updater.isDownloading()) {
+            float prog = s.updater.downloadProgress();
+            char pbLbl[48];
+            snprintf(pbLbl, sizeof(pbLbl), "Downloading update... %.0f%%", prog * 100.f);
+            ImGui::ProgressBar(prog, ImVec2(-1, 24), pbLbl);
+        } else if (s.updater.installFailed()) {
+            ImGui::TextColored(ImVec4(1.f, 0.32f, 0.36f, 1.f), "%s", s.updater.installError().c_str());
+        } else if (s.updateAvailable) {
+            ImGui::PushFont(m_fontSmall);
+            ImGui::TextDisabled("Replaces old BoomDeck.exe in-place and restarts — keeps all your playlists & settings.");
+            ImGui::PopFont();
+        }
+        ImGui::Spacing();
+
+        float bw = ImGui::GetContentRegionAvail().x;
+        if (s.updateAvailable && !s.updater.isDownloading()) {
+            if (drawPillButton("doUpd", "Update & Restart", ImVec2(bw * 0.50f, 34), pal.primary, true)) {
+                s.updater.startInstall(s.getAppDir());
+            }
+            ImGui::SameLine(0, 8);
+            if (drawPillButton("openGh", "Open GitHub", ImVec2(bw * 0.25f, 34), pal.secondary, false, 0.f, true)) {
+                s.openUrl(s.updater.htmlUrl());
+            }
+            ImGui::SameLine(0, 8);
+            if (drawPillButton("clsUpd", "Later", ImVec2(-1, 34), pal.textDim, false, 0.f, true)) {
+                s.showUpdateModal = false;
+                ImGui::CloseCurrentPopup();
+            }
+        } else {
+            if (drawPillButton("openGh2", "Open GitHub", ImVec2(bw * 0.50f, 34), pal.secondary, false, 0.f, true)) {
+                s.openUrl(s.updater.htmlUrl().empty() ? "https://github.com/BuilderH7X/BoomDeck/releases" : s.updater.htmlUrl());
+            }
+            ImGui::SameLine(0, 8);
+            if (drawPillButton("clsUpd2", "Close", ImVec2(-1, 34), pal.primary, true)) {
+                s.showUpdateModal = false;
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
+    if (!open) s.showUpdateModal = false;
 }
 
 void UiRenderer::renderSoundEditModal(AppState& s, HWND hwnd) {
