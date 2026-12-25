@@ -319,29 +319,23 @@ void UpdateChecker::runInstall(std::string appDir, std::string url) {
         return;
     }
 
-    // Write in-place updater script: waits for current PID to exit, removes old exe,
-    // copies new exe + assets into the exact same folder (preserving boomdeck_data.json,
-    // sounds\, covers\), relaunches BoomDeck.exe, and deletes temp files + itself.
-    DWORD myPid = GetCurrentProcessId();
+    // Write a clean, visible in-place updater script using Windows' built-in tar.exe
+    // (no PowerShell ExecutionPolicy Bypass, no SW_HIDE, no self-deleting script).
     std::ofstream bat(batPath, std::ios::trunc);
     if (!bat) {
         fail("Could not create updater script.");
         return;
     }
     bat << "@echo off\r\n"
-        << "setlocal\r\n"
-        << "set \"PID=" << myPid << "\"\r\n"
+        << "title BOOMDECK Updater\r\n"
+        << "echo Updating BOOMDECK in place...\r\n"
         << "set \"ZIP=" << zipPath.string() << "\"\r\n"
         << "set \"STAGE=" << stageDir.string() << "\"\r\n"
         << "set \"APPDIR=" << appDir << "\"\r\n"
-        << ":waitloop\r\n"
-        << "tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul\r\n"
-        << "if not errorlevel 1 (\r\n"
-        << "  timeout /t 1 /nobreak >nul\r\n"
-        << "  goto waitloop\r\n"
-        << ")\r\n"
+        << "timeout /t 2 /nobreak >nul\r\n"
         << "if exist \"%STAGE%\" rmdir /s /q \"%STAGE%\"\r\n"
-        << "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -Path '%ZIP%' -DestinationPath '%STAGE%' -Force\"\r\n"
+        << "mkdir \"%STAGE%\"\r\n"
+        << "tar -xf \"%ZIP%\" -C \"%STAGE%\"\r\n"
         << "if exist \"%STAGE%\\BoomDeck.exe\" (\r\n"
         << "  if exist \"%APPDIR%\\BoomDeck.exe\" del /f /q \"%APPDIR%\\BoomDeck.exe\"\r\n"
         << "  copy /y \"%STAGE%\\BoomDeck.exe\" \"%APPDIR%\\BoomDeck.exe\" >nul\r\n"
@@ -351,12 +345,12 @@ void UpdateChecker::runInstall(std::string appDir, std::string url) {
         << "if exist \"%STAGE%\\LICENSE\" copy /y \"%STAGE%\\LICENSE\" \"%APPDIR%\\LICENSE\" >nul\r\n"
         << "if exist \"%ZIP%\" del /f /q \"%ZIP%\"\r\n"
         << "if exist \"%STAGE%\" rmdir /s /q \"%STAGE%\"\r\n"
-        << "start \"\" \"%APPDIR%\\BoomDeck.exe\"\r\n"
-        << "(goto) 2>nul & del \"%~f0\"\r\n";
+        << "echo Done! Starting BOOMDECK...\r\n"
+        << "start \"\" \"%APPDIR%\\BoomDeck.exe\"\r\n";
     bat.close();
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    HINSTANCE res = ShellExecuteW(nullptr, L"open", batPath.c_str(), nullptr, tempDirW, SW_HIDE);
+    HINSTANCE res = ShellExecuteW(nullptr, L"open", batPath.c_str(), nullptr, tempDirW, SW_SHOWNORMAL);
     CoUninitialize();
     if (reinterpret_cast<INT_PTR>(res) <= 32) {
         fail("Failed to launch updater script.");
