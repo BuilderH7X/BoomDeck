@@ -233,6 +233,7 @@ void AppState::save() {
         j["reducedMotion"] = reducedMotion;
         j["screenShakeEnabled"] = screenShakeEnabled;
         j["autoBoostOnMemePreset"] = autoBoostOnMemePreset;
+        j["badMicEarrape"] = badMicEarrape;
         j["overlapMode"] = overlapMode;
         j["shuffle"] = shuffle;
         j["repeatMode"] = static_cast<int>(repeatMode);
@@ -373,6 +374,7 @@ void AppState::load() {
         reducedMotion = j.value("reducedMotion", false);
         screenShakeEnabled = j.value("screenShakeEnabled", true);
         autoBoostOnMemePreset = j.value("autoBoostOnMemePreset", true);
+        badMicEarrape = j.value("badMicEarrape", false);
         overlapMode = j.value("overlapMode", true);
         shuffle = j.value("shuffle", false);
         repeatMode = static_cast<RepeatMode>(j.value("repeatMode", 2));
@@ -965,6 +967,7 @@ const char* AppState::GetPresetName(FxPresetId id) {
         case FxPresetId::SlowedReverb:    return "Slowed + Reverb";
         case FxPresetId::EarrapeWarning:  return "EARRAPE +45dB";
         case FxPresetId::Custom:          return "Custom";
+        case FxPresetId::BadMic:          return "Bad Mic";
     }
     return "Custom";
 }
@@ -1034,6 +1037,17 @@ FxSettings AppState::GetPresetSettings(FxPresetId id) {
             fx.bitcrush    = 0.45f;
             fx.clipMode    = BoostClipMode::HardClip;
             break;
+        case FxPresetId::BadMic:
+            // Classic cheap/broken headset mic: tinny bandpass + heavy bitcrush + crunch (NOT loud/earrape!)
+            fx.bandpass  = true;
+            fx.subBassDb = -10.0f;
+            fx.bassDb    = -8.0f;
+            fx.midDb     = 9.0f;
+            fx.trebleDb  = -6.0f;
+            fx.drive     = 0.32f;
+            fx.bitcrush  = 0.72f;
+            fx.clipMode  = BoostClipMode::Saturate;
+            break;
         default:
             break;
     }
@@ -1074,6 +1088,28 @@ void AppState::applyPreset(FxPresetId id, bool triggerVfx) {
                                   "NUCLEAR +45 dB!!", {1.f, 0.05f, 0.15f, 1.f}, 1.8f);
         }
         addToast("WARNING: EARRAPE +45 dB HARD CLIP ACTIVE!", {1.f, 0.1f, 0.1f, 1.f}, 4.0f);
+    } else if (id == FxPresetId::BadMic) {
+        if (badMicEarrape) {
+            fx.subBassDb = 22.0f;
+            fx.bassDb    = 18.0f;
+            fx.midDb     = 16.0f;
+            fx.drive     = 1.0f;
+            fx.bitcrush  = 0.85f;
+            fx.clipMode  = BoostClipMode::HardClip;
+            audio.setFxSettings(fx);
+            audio.setMicBoostDb(44.0f);
+            theme = ThemeId::InfernoMeme;
+            if (triggerVfx) {
+                vfx.spawnMemeFlash(1.35f);
+                vfx.spawnFloatingText(lastWindowW * 0.5f, lastWindowH * 0.32f,
+                                      "BAD MIC EARRAPE +44 dB!!", {1.f, 0.12f, 0.15f, 1.f}, 1.7f);
+            }
+            addToast("BAD MIC EARRAPE +44 dB ACTIVE!", {1.f, 0.12f, 0.15f, 1.f}, 3.6f);
+        } else {
+            audio.setMicBoostDb(6.0f);
+            theme = savedUserTheme;
+            addToast("Bad Mic ON (lo-fi potato quality)", GetThemePalette(theme).accent, 2.5f);
+        }
     } else if (id == FxPresetId::Clean) {
         audio.setMicBoostDb(0.0f);
         theme = savedUserTheme;

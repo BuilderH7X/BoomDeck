@@ -94,6 +94,7 @@ public:
     bool reducedMotion = false;
     bool screenShakeEnabled = true;
     bool autoBoostOnMemePreset = true;
+    bool badMicEarrape = false;
     bool overlapMode = true;
     bool shuffle = false;
     RepeatMode repeatMode = RepeatMode::RepeatPlaylist;

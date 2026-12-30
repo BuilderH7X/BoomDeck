@@ -999,7 +999,8 @@ void UiRenderer::renderFxView(AppState& s, float width, float height) {
         pb("fpMeme",  "Bass Boosted Meme", FxPresetId::BassBoostedMeme, Color4{1.f, 0.34f, 0.06f, 1.f}, 42.f);
         ImGui::SameLine(0, 8);
         pb("fpFried", "Deep Fried",        FxPresetId::DeepFried,       Color4{1.f, 0.14f, 0.22f, 1.f}, 42.f);
-        pb("fpEar",   "Earrape +45 dB",    FxPresetId::EarrapeWarning,  Color4{1.f, 0.05f, 0.10f, 1.f});
+        pb("fpBad",   s.badMicEarrape ? "Bad Mic (EARRAPE)" : "Bad Mic",
+           FxPresetId::BadMic, s.badMicEarrape ? Color4{1.f, 0.05f, 0.10f, 1.f} : Color4{0.96f, 0.62f, 0.18f, 1.f});
         ImGui::SameLine(0, 8);
         pb("fpBass",  "Bass Boost",        FxPresetId::BassBoost,       pal.primary);
         pb("fpMega",  "Megaphone",         FxPresetId::Megaphone,       Color4{1.f, 0.78f, 0.16f, 1.f});
@@ -1008,6 +1009,13 @@ void UiRenderer::renderFxView(AppState& s, float width, float height) {
         pb("fpSlow",  "Slowed + Reverb",   FxPresetId::SlowedReverb,    Color4{0.35f, 0.85f, 1.f, 1.f});
         ImGui::SameLine(0, 8);
         pb("fpClean", "Clean",             FxPresetId::Clean,           pal.textDim);
+
+        if (ImGui::Checkbox("Make Bad Mic Earrape (+44 dB)", &s.badMicEarrape)) {
+            if (fx.preset == FxPresetId::BadMic) {
+                s.applyPreset(FxPresetId::BadMic, s.badMicEarrape);
+            }
+            s.dirtySave = true; s.saveCooldown = 0.2f;
+        }
 
         ImGui::Dummy(ImVec2(0, 8));
         ImGui::Separator();

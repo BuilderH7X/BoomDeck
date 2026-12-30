@@ -9,7 +9,7 @@
 
 namespace bd {
 
-inline constexpr const char* kAppVersion = "1.5.0";
+inline constexpr const char* kAppVersion = "1.5.1";
 
 constexpr int kSampleRate = 48000;
 constexpr int kChannels = 2;
@@ -65,7 +65,8 @@ enum class FxPresetId : int {
     Nightcore       = 5,
     SlowedReverb    = 6,
     EarrapeWarning  = 7,
-    Custom          = 8
+    Custom          = 8,
+    BadMic          = 9
 };
 
 struct Color4 {
